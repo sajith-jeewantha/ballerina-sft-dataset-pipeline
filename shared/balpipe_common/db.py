@@ -475,6 +475,7 @@ class Database:
 
     # Columns added after a table was first created: (table, column, type). Applied once, idempotently.
     MIGRATIONS = (("llm_usage", "provider", "TEXT"), ("prompts", "codebase_state_id", "INTEGER"),
+                  ("prompts", "kind", "TEXT"), ("prompts", "unit_id", "TEXT"), ("prompts", "context", "TEXT"),
                   ("eval_items", "prompt", "TEXT"), ("eval_items", "task_type", "TEXT"),
                   ("eval_items", "reference", "TEXT"), ("eval_items", "meta", "TEXT"),
                   *((t, c, "TEXT") for t in ("chunks", "questions", "repo_files")

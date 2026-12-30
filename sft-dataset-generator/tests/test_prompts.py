@@ -108,8 +108,11 @@ def _seed(s: Settings, db: Database) -> None:
 
 @pytest.fixture()
 def pilot(settings: Settings, db: Database):  # noqa: ANN201
-    s = settings.model_copy(update={"prompts": settings.prompts.model_copy(update={"nodes": ["lib.http",
-                                                                                              "concept.x"]})})
+    # single-item prompts only (the graph kinds and codebase prompts are in test_prompt_kinds.py)
+    cfg = settings.prompts.model_copy(update={"nodes": ["lib.http", "concept.x"], "kinds": {},
+                                              "codebase": settings.prompts.codebase.model_copy(
+                                                  update={"enabled": False})})
+    s = settings.model_copy(update={"prompts": cfg})
     _seed(s, db)
     gp.prepare(db)
     return s, db
@@ -208,7 +211,7 @@ def test_generate_prompts_filters_reviews_and_fills_gaps(pilot) -> None:  # noqa
     assert stats["items_done"] == 3 and client.calls.count("prompt_reviewer") == 3
     row = db.one("SELECT * FROM prompts WHERE status = 'accepted' AND ref = 'lib.http#client_timeout' LIMIT 1")
     assert json.loads(row["covers"]) == [row["ref"]] and json.loads(row["review"])["verdict"] == "accept"
-    assert row["writer_model"].startswith("deepseek/") and row["reviewer_model"].startswith("qwen/")
+    assert row["writer_model"].startswith("qwen/") and row["reviewer_model"].startswith("deepseek/")
     assert json.loads(row["grounding"])["tokens"] > 0
 
     # gap-fill: round 2 writes only the 9 open slots, shown the accepted prompts so it writes new ones
@@ -233,9 +236,10 @@ def test_generate_prompts_filters_reviews_and_fills_gaps(pilot) -> None:  # noqa
 
 
 def test_reviewer_must_be_another_family(settings: Settings) -> None:
-    same = settings.model_copy(update={"answer_gen_model": "deepseek/a", "judge_model": "deepseek/b"})
+    same = settings.model_copy(update={"question_gen_model": "deepseek/a", "answer_gen_model": "deepseek/b"})
     with pytest.raises(ConfigError, match="different model family"):
         gp.check_models(same)
-    ok = settings.model_copy(update={"answer_gen_model": "deepseek/a", "judge_model": "qwen/b"})
-    assert gp.check_models(ok) == ("deepseek/a", "qwen/b")
+    ok = settings.model_copy(update={"question_gen_model": "qwen/a", "answer_gen_model": "deepseek/b",
+                                     "judge_model": "qwen/c"})
+    assert gp.check_models(ok) == ("qwen/a", "deepseek/b")
     assert gp.family("qwen/qwen3.8-flash") == "qwen" and gp.family("gpt-5-mini") == "gpt"

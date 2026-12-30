@@ -345,8 +345,9 @@ Report     data/reports/report.html</pre></div>
     <div class="card"><h3 style="margin:0 0 8px;font-size:15px">.env (never committed)</h3>
       <div class="tbl"><table><tbody>
         <tr><td><code>OPENROUTER_API_KEY</code> · <code>LLM_BASE_URL</code></td><td>LLM access (any OpenAI-compatible endpoint)</td></tr>
-        <tr><td><code>ANSWER_GEN_MODEL</code></td><td>The teacher (DeepSeek); also the prompt writer by default</td></tr>
-        <tr><td><code>JUDGE_MODEL</code> · <code>QUESTION_GEN_MODEL</code></td><td>Reviewer and judge, from a different model family</td></tr>
+        <tr><td><code>QUESTION_GEN_MODEL</code></td><td>Writes the prompts</td></tr>
+        <tr><td><code>ANSWER_GEN_MODEL</code></td><td>The teacher (DeepSeek): writes the answers and reviews the prompts</td></tr>
+        <tr><td><code>JUDGE_MODEL</code></td><td>Judges the answers, a different model family from the teacher</td></tr>
         <tr><td><code>GITHUB_TOKEN</code></td><td>GitHub API rate limit</td></tr>
         <tr><td><code>LIMIT_*</code> · <code>QUESTIONS_PER_CHUNK</code> · <code>REQUEST_DELAY_SECONDS</code></td><td>Run limits</td></tr>
         <tr><td><code>STORAGE_BUCKET</code> · <code>STORAGE_PROVIDER</code> · <code>BUCKET_NAME</code></td><td>Mirror outputs to GCS or S3</td></tr>

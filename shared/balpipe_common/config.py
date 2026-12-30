@@ -235,6 +235,65 @@ PILOT_NODES = ["lib.http", "topic.rest_api", "concept.services_listeners", "conc
 TASK_TYPES = ["write_code", "use_api", "explain", "fix_code", "design"]
 
 
+class KindCfg(BaseModel):
+    """A multi-item prompt kind built from the graph (see docs/prompt_generation.md)."""
+
+    # units (one prompt each) per node / edge / topic, by the priority of the node it starts from
+    units: dict[str, int] = Field(default_factory=dict)
+    size: int = Field(default=2, ge=2, le=5)   # items a prompt covers
+    rels: list[str] = Field(default_factory=list)  # edge relations it is built from (edge kinds)
+    tasks: dict[str, float] = Field(default_factory=dict)  # task mix for its units
+
+
+def _default_kinds() -> dict[str, KindCfg]:
+    return {
+        "same_node": KindCfg(units={"core": 3, "important": 2, "long_tail": 1}, size=3,
+                             tasks={"write_code": 0.5, "use_api": 0.2, "fix_code": 0.2, "explain": 0.1}),
+        "linked": KindCfg(units={"core": 2, "important": 1, "long_tail": 1}, size=3, rels=["uses", "implements"],
+                          tasks={"write_code": 0.6, "fix_code": 0.2, "design": 0.2}),
+        "prerequisite": KindCfg(units={"core": 1, "important": 1}, size=2, rels=["requires"],
+                                tasks={"write_code": 0.4, "explain": 0.4, "fix_code": 0.2}),
+        "comparison": KindCfg(units={"core": 2, "important": 1, "long_tail": 1}, size=2,
+                              rels=["alternative_to", "related"], tasks={"design": 0.7, "explain": 0.3}),
+        "scenario": KindCfg(units={"core": 4, "important": 3, "long_tail": 2}, size=4,
+                            tasks={"write_code": 0.7, "design": 0.3}),
+    }
+
+
+PERMISSIVE_LICENCES = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "CC0-1.0",
+                       "BSL-1.0", "Zlib", "UPL-1.0"]
+
+
+class CodebasePromptsCfg(BaseModel):
+    """Codebase prompts: about a real project in the codebase pool, written from its metadata."""
+
+    enabled: bool = True
+    pool: str = "codebase/codebase_pool.jsonl"
+    repos: str = "codebase/codebase_repos.jsonl"
+    per_entry: int = Field(default=1, ge=0)      # prompts per eligible entry
+    max_entries: int = Field(default=0, ge=0)    # eligible entries used (spread by hash); 0 = all
+    max_per_repo: int = Field(default=3, ge=1)   # eligible entries per repo (monorepos)
+    categories: list[str] = Field(default_factory=lambda: ["complete_current", "complete_outdated"])
+    entry_kinds: list[str] = Field(default_factory=lambda: ["package", "example", "test_package"])
+    licences: list[str] = Field(default_factory=lambda: list(PERMISSIVE_LICENCES))
+    allow_unknown_licence: bool = False          # the harness copies the code into training samples
+    # what upgrade / add_tests prompts also cover: item refs (node#item) or whole nodes
+    upgrade_items: list[str] = Field(default_factory=lambda: [
+        "tool.dependencies_toml#distribution_upgrade", "tool.dependencies_toml#minor_update",
+        "tool.dependencies_toml#version_compat", "tool.dependencies_toml#conflict_resolution",
+        "tool.ballerina_toml#dependency_min_version", "tool.bal#bal_dist"])
+    test_items: list[str] = Field(default_factory=lambda: [
+        "lib.test", "tool.bal_test#run_all", "tool.bal_test#test_report", "tool.bal_test#code_coverage",
+        "tool.bal_test#test_config_toml"])
+    # task rotation per entry (by a hash of its id). add_tests is skipped for projects that have tests,
+    # add_feature for projects that lack no linked library. Outdated projects only get tasks that don't
+    # build new code on the old version: the upgrade itself, or an explanation.
+    current_tasks: list[str] = Field(default_factory=lambda: ["extend", "add_feature", "add_tests", "extend",
+                                                              "explain"])
+    outdated_tasks: list[str] = Field(default_factory=lambda: ["upgrade", "explain", "upgrade"])
+    max_card_imports: int = 12                   # direct imports shown on the project card
+
+
 class PromptsCfg(BaseModel):
     """`plan-prompts` / `generate-prompts`: prompts planned per graph item, written and reviewed."""
 
@@ -256,6 +315,9 @@ class PromptsCfg(BaseModel):
     chunks_per_source: int = 2        # best-matching chunks of each matched source page
     fts_neighbours: int = 2           # extra chunks found by full-text search on the item text
     max_symbols: int = 6              # Central API entries (signatures, fields) named in the item
+    # multi-item kinds from the graph's nodes and edges, and codebase prompts from the pool
+    kinds: dict[str, KindCfg] = Field(default_factory=_default_kinds)
+    codebase: CodebasePromptsCfg = Field(default_factory=CodebasePromptsCfg)
 
 
 class AnswersCfg(BaseModel):
@@ -436,10 +498,11 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("OPENROUTER_API_KEY", "LLM_API_KEY", "API_KEY")
     )
     llm_base_url: str = Field(default="https://openrouter.ai/api/v1", validation_alias=AliasChoices("LLM_BASE_URL"))
+    # two models: QUESTION_GEN_MODEL writes prompts (and v1 questions); ANSWER_GEN_MODEL, the teacher,
+    # writes answers and reviews prompts (a different family from the prompt writer)
     question_gen_model: str | None = Field(default=None, validation_alias=AliasChoices("QUESTION_GEN_MODEL"))
     answer_gen_model: str | None = Field(default=None, validation_alias=AliasChoices("ANSWER_GEN_MODEL"))
-    # M5: DeepSeek writes the prompts; a judge model of a different family reviews them
-    prompt_writer_model: str | None = Field(default=None, validation_alias=AliasChoices("PROMPT_WRITER_MODEL"))
+    # judges answers and eval explain tasks (a different family from the teacher); default QUESTION_GEN_MODEL
     judge_model: str | None = Field(default=None, validation_alias=AliasChoices("JUDGE_MODEL"))
     github_token: SecretStr | None = Field(default=None, validation_alias=AliasChoices("GITHUB_TOKEN"))
     limit_generating: int = Field(default=10, ge=0, validation_alias=AliasChoices("LIMIT_GENERATING"))
@@ -526,12 +589,17 @@ class Settings(BaseSettings):
 
     @property
     def writer_model(self) -> str | None:
-        """PROMPT_WRITER_MODEL, else the teacher (ANSWER_GEN_MODEL)."""
-        return self.prompt_writer_model or self.answer_gen_model
+        """The prompt writer: QUESTION_GEN_MODEL."""
+        return self.question_gen_model
+
+    @property
+    def prompt_reviewer_model(self) -> str | None:
+        """The prompt reviewer: the teacher (ANSWER_GEN_MODEL), a different family from the writer."""
+        return self.answer_gen_model
 
     @property
     def reviewer_model(self) -> str | None:
-        """JUDGE_MODEL, else QUESTION_GEN_MODEL."""
+        """The answer judge: JUDGE_MODEL, else QUESTION_GEN_MODEL."""
         return self.judge_model or self.question_gen_model
 
     @property

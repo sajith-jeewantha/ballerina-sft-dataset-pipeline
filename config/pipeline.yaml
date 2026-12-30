@@ -108,6 +108,33 @@ prompts:                             # plan-prompts / generate-prompts (item-dri
   chunks_per_source: 2
   fts_neighbours: 2
   max_symbols: 6
+  # Multi-item kinds built from the graph (docs/prompt_generation.md). units = prompts per node /
+  # edge / topic, by the priority of the node it starts from; size = items a prompt covers.
+  kinds:
+    same_node:    {units: {core: 3, important: 2, long_tail: 1}, size: 3,
+                   tasks: {write_code: 0.5, use_api: 0.2, fix_code: 0.2, explain: 0.1}}
+    linked:       {units: {core: 2, important: 1, long_tail: 1}, size: 3, rels: [uses, implements],
+                   tasks: {write_code: 0.6, fix_code: 0.2, design: 0.2}}
+    prerequisite: {units: {core: 1, important: 1}, size: 2, rels: [requires],
+                   tasks: {write_code: 0.4, explain: 0.4, fix_code: 0.2}}
+    comparison:   {units: {core: 2, important: 1, long_tail: 1}, size: 2, rels: [alternative_to, related],
+                   tasks: {design: 0.7, explain: 0.3}}
+    scenario:     {units: {core: 4, important: 3, long_tail: 2}, size: 4,
+                   tasks: {write_code: 0.7, design: 0.3}}
+  # Codebase prompts: about a project in the codebase pool, written from its metadata. The answer
+  # harness fetches the code (repo@ref:path) later.
+  codebase:
+    enabled: true
+    pool: codebase/codebase_pool.jsonl
+    repos: codebase/codebase_repos.jsonl
+    per_entry: 1                     # prompts per eligible entry
+    max_entries: 150                 # pilot cap (spread by hash); 0 = every eligible entry
+    max_per_repo: 3
+    categories: [complete_current, complete_outdated]   # legacy / incomplete: not used (see the doc)
+    entry_kinds: [package, example, test_package]       # BBE are an eval suite; Central-only has no repo
+    allow_unknown_licence: false     # true: 3,671 eligible instead of 926 (full scope)
+    current_tasks: [extend, add_feature, add_tests, extend, explain]
+    outdated_tasks: [upgrade, explain, upgrade]
 
 answers:                             # answer-prompts (verified answers, M6)
   max_attempts: 3                    # first answer + up to 2 repairs with the real bal errors / judge issues

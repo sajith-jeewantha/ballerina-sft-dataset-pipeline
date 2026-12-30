@@ -33,6 +33,7 @@ ENV/
 # --- Generated datasets & model artifacts ---
 *.jsonl
 !examples/*.jsonl
+!codebase/*.jsonl
 data/
 raw/
 processed/
@@ -73,4 +74,4 @@ httpcache/
 reports/
 
 idea/
-sample.json
+*.sample.json

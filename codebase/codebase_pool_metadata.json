@@ -1,0 +1,109 @@
+{
+ "schema_version": "1.2",
+ "generated_at": "2026-11-27T09:48:32+00:00",
+ "generator": "one-off metadata collection (not a pipeline command)",
+ "method": "metadata only: GitHub search API, Ballerina Central registry API, Ballerina.toml / Dependencies.toml, and the snapshots collect-repos already took; nothing cloned",
+ "sub_folder_scan": "snapshot: collect-repos data in pipeline.db; tree: GitHub git tree listing; root_only: tree not available, only the root Ballerina.toml was read",
+ "current_threshold": "2201.10",
+ "queries": [
+  "org:ballerina-platform fork:true",
+  "org:ballerina-guides fork:true",
+  "org:ballerina-attic fork:true",
+  "org:wso2 language:Ballerina",
+  "org:wso2 ballerina in:name,description,topics",
+  "org:wso2-enterprise language:Ballerina",
+  "topic:ballerina",
+  "topic:ballerina-lang",
+  "topic:ballerinalang",
+  "topic:ballerina-language",
+  "topic:ballerina-platform",
+  "language:Ballerina",
+  "ballerina in:name,description,topics",
+  "ballerinalang in:name,description,topics"
+ ],
+ "counts": {
+  "repos": 6060,
+  "entries": 15022,
+  "central_packages": 2207,
+  "entry_kinds": {
+   "package": 11057,
+   "central_package": 1206,
+   "example": 1042,
+   "repo": 819,
+   "bbe": 584,
+   "test_package": 314
+  },
+  "categories": {
+   "complete_current": 7034,
+   "complete_outdated": 6052,
+   "legacy": 1150,
+   "incomplete": 516,
+   "not_a_project": 206,
+   "archived": 64
+  },
+  "repo_scan": {
+   "tree": 5452,
+   "snapshot": 593,
+   "root_only": 15
+  },
+  "repos_by_reason": {
+   "language": 5594,
+   "name": 2189,
+   "topic": 708,
+   "org:ballerina-platform": 490,
+   "org:wso2": 24,
+   "central_source": 19,
+   "org:ballerina-guides": 15,
+   "org:ballerina-attic": 1
+  },
+  "search_results": {
+   "org:ballerina-platform fork:true": 490,
+   "org:ballerina-guides fork:true": 15,
+   "org:ballerina-attic fork:true": 1,
+   "org:wso2 language:Ballerina": 15,
+   "org:wso2 ballerina in:name,description,topics": 15,
+   "org:wso2-enterprise language:Ballerina": 0,
+   "topic:ballerina": 687,
+   "topic:ballerina-lang": 68,
+   "topic:ballerinalang": 2,
+   "topic:ballerina-language": 7,
+   "topic:ballerina-platform": 0,
+   "language:Ballerina": 5594,
+   "ballerina in:name,description,topics": 3040,
+   "ballerinalang in:name,description,topics": 11
+  },
+  "central_source_repos_missing": 23,
+  "name_matches_dropped": 851,
+  "entries_from_github": 13232,
+  "central_matched": 1001,
+  "central_only": 1206
+ },
+ "api_calls": {
+  "search": 4,
+  "core": 23,
+  "raw": 182,
+  "cached": 27524,
+  "central": 0
+ },
+ "categories": {
+  "complete_current": "package with a Ballerina version of 2201.10 or later",
+  "complete_outdated": "Swan Lake package on an older 2201.x (or no version and no push since 2024-06-01)",
+  "legacy": "Ballerina 0.x / 1.x / Swan Lake preview, or .bal code from before Swan Lake GA",
+  "incomplete": "Ballerina.toml without .bal files, .bal files without Ballerina.toml, or an empty package",
+  "archived": "the GitHub repo is archived or the Central package is deprecated",
+  "not_a_project": "no Ballerina package and no Ballerina code (tooling, docs, other languages)",
+  "unclassified": "not enough metadata (sub-folders not scanned)"
+ },
+ "files": {
+  "codebase_pool.jsonl": "one entry (package, example, test package, repo, Central package or BBE) per line",
+  "codebase_repos.jsonl": "one GitHub repo per line; entries link to it by `repo` = `full_name`",
+  "codebase_pool_metadata.json": "this file"
+ },
+ "enrichments": [
+  {
+   "at": "2026-12-02",
+   "what": "dependencies.direct and dependencies.test_only from the Dependencies.toml already read (no new requests)",
+   "entries_with_direct": 5706
+  }
+ ]
+}

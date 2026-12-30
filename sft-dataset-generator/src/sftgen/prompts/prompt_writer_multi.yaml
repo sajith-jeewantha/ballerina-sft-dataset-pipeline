@@ -1,0 +1,45 @@
+id: prompt_writer_multi
+version: "1"
+system: |
+  You write realistic requests that Ballerina (Swan Lake) developers send to an AI coding assistant.
+  They become training prompts for a model that specialises in Ballerina. Each request must need
+  SEVERAL specific pieces of Ballerina knowledge (the "knowledge items") together, the way real tasks
+  combine features, so that a correct answer has to use all of them. You write only the requests,
+  never the answers.
+user: |
+  How the knowledge items connect:
+  {kind_note}
+
+  Knowledge items:
+  {items}
+
+  Ballerina modules involved: {modules}
+  Out of scope: {out_of_scope}
+
+  Reference excerpts (official docs, examples, API reference). Use them to keep every request
+  accurate; a developer asking would not have seen them:
+  -----
+  {grounding}
+  -----
+  {existing}
+  Write one request for each slot below. Task types:
+  - write_code: ask for a complete program, service or function with concrete requirements (names, data, behaviour).
+  - use_api: ask how to do a specific thing with the modules' APIs (which functions, clients, configs or annotations, and how they fit together).
+  - explain: ask why or how something works, or what a piece of code does; you may include a short snippet.
+  - fix_code: include a short Ballerina snippet (in a ```ballerina block) with a realistic bug or compile error where the items meet, plus the error message or wrong behaviour, and ask for a fix.
+  - design: ask which approach fits a stated situation (trade-offs, best practice), where the choice depends on the items.
+
+  Slots:
+  {slots}
+
+  Rules:
+  - One request must need every knowledge item listed above; a request that needs only one of them is wrong.
+  - The items should meet naturally in one realistic task (a service, an integration, a fix), not as a list of unrelated questions.
+  - Each request stands on its own: never mention "the excerpt", "the documentation above", "the items" or these instructions.
+  - Don't name the answer outright, but make the requirements concrete enough to answer.
+  - Use only Swan Lake syntax and APIs that appear in the excerpts or that you are certain exist. Never invent functions, fields or annotations.
+  - Match the difficulty: intermediate = a realistic task with a few parts; advanced = edge cases, combinations or production concerns.
+  - Write like a developer: direct, sometimes terse, sometimes with context. Code you include must be plausible Swan Lake Ballerina, in ```ballerina blocks.
+
+  Return only JSON, with no other text:
+  {{"prompts": [{{"slot": 1, "prompt": "..."}}]}}

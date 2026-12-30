@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased (branch `feat/codebase-pool`)
+
+- **Codebase pool** (`codebase/`, see [docs/codebase_pool.md](docs/codebase_pool.md)): a one-off
+  metadata catalog of 6,060 repos and 15,022 Ballerina packages, examples, Central packages and BBE
+  programs. Real JSONL: `codebase_pool.jsonl` (one entry per line), `codebase_repos.jsonl` (one repo per
+  line) and `codebase_pool_metadata.json`, with a JSON Schema in `docs/codebase_pool.schema.json`.
+- **Prompt generation from the graph and the pool** ([docs/prompt_generation.md](docs/prompt_generation.md)):
+  - the planner makes units of seven kinds: `single`, `same_node`, `linked` (`uses`/`implements` edges
+    with their `via` and `target_items`), `prerequisite` (`requires`), `comparison`
+    (`alternative_to`/`related`), `scenario` (a topic and the nodes it uses) and `codebase`
+    (`prompts.kinds`, `prompts.codebase`);
+  - codebase prompts are about a pool project: eligible entries (current or outdated, not a duplicate,
+    fetchable from GitHub, permissive licence, a direct import in scope, `max_per_repo`), linked to the
+    nodes they use and lack; tasks `extend`, `add_feature`, `add_tests`, `explain`, and `upgrade` for
+    outdated projects. The writer sees a metadata card, never code; the record points at
+    `repo@ref:path` for the answer harness;
+  - new writer templates `prompt_writer_multi` and `prompt_writer_codebase`; `prompt_reviewer` v2
+    checks every covered item and, for projects, that nothing about the code is invented;
+  - `prompts` gets `kind`, `unit_id` and `context`; `accepted.jsonl` records carry `kind`, `unit`,
+    `covers`, `edge` and `context`; new `manifest.json` (graph and pool hashes, models, template
+    versions, config); `coverage.json` adds kinds, pool coverage and per-item covers;
+  - pool entries get `dependencies.direct` (direct imports, from the `Dependencies.toml` already read).
+- **Two models instead of four roles.** `PROMPT_WRITER_MODEL` is removed. `QUESTION_GEN_MODEL` writes
+  the prompts; `ANSWER_GEN_MODEL` (the teacher) writes the answers and reviews the prompts, so the
+  prompt reviewer is a different family from the writer. `JUDGE_MODEL` still judges the answers.
+
 ## 2.2.0: plan v2, milestones M0–M10 (2026-11-22, branch `feat/pipeline-plan-v2`, released from `release/v2.2.0`)
 
 The plan is in [docs/PLAN.md](docs/PLAN.md), and the seed licence register in

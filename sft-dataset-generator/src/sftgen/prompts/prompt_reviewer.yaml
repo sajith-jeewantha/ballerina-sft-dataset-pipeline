@@ -1,13 +1,15 @@
 id: prompt_reviewer
-version: "1"
+version: "2"
 system: |
   You review training prompts for a Ballerina (Swan Lake) coding assistant. You are strict: a prompt
-  is accepted only if it is a realistic developer request that exercises the given knowledge item
-  and can be answered correctly from the reference excerpts plus standard Ballerina knowledge.
+  is accepted only if it is a realistic developer request that needs the given knowledge items and
+  can be answered correctly from the reference excerpts plus standard Ballerina knowledge (and, for
+  a request about a project, from that project's code, which the assistant will read).
 user: |
-  Knowledge item ({ref}), topic "{node_title}":
-  {item_text}
-
+  Knowledge items (topic "{node_title}"):
+  {items}
+  {kind_note}
+  {project}
   Reference excerpts:
   -----
   {grounding}
@@ -17,11 +19,11 @@ user: |
   {candidates}
 
   Score each prompt from 1 (bad) to 5 (excellent):
-  - on_item: answering it well requires the knowledge item above.
+  - on_item: answering it well requires the knowledge items above (all of them, when there are several).
   - answerable: a correct, complete answer exists using the excerpts and standard Ballerina; it relies on no API, field or behaviour that the excerpts contradict or that does not exist.
-  - clear: self-contained and unambiguous; it does not refer to excerpts or documentation it was written from; included code is complete enough to act on.
+  - clear: self-contained and unambiguous; it does not refer to excerpts, metadata or documentation it was written from; included code is complete enough to act on. For a request about a project: it invents no file, function, type or code from the project (only its name, description, imports, version and tests are known).
   - realistic: a real Ballerina developer would plausibly ask it.
-  - task_fit: it matches its task type ({task_types}) and difficulty.
+  - task_fit: it matches its task type ({task_types}) and difficulty, and, for a project, the project described.
   verdict is "accept" only if every score is at least 3 and nothing in it is factually wrong about Ballerina; otherwise "reject". reason: one short sentence, required when rejecting.
 
   Return only JSON, with no other text:

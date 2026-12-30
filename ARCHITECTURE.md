@@ -250,7 +250,7 @@ config/pipeline.yaml · .env.example
 
 | Where | Keys |
 |---|---|
-| `.env` | `OPENROUTER_API_KEY`, `LLM_BASE_URL`, `ANSWER_GEN_MODEL` (teacher), `PROMPT_WRITER_MODEL`, `JUDGE_MODEL`, `QUESTION_GEN_MODEL`, `GITHUB_TOKEN`, `LIMIT_GENERATING`, `LIMIT_SCRAPE_PAGES`, `LIMIT_REPOS`, `QUESTIONS_PER_CHUNK`, `REQUEST_DELAY_SECONDS`, `STORAGE_BUCKET`, `STORAGE_PROVIDER`, `BUCKET_NAME`, `BUCKET_PREFIX` |
+| `.env` | `OPENROUTER_API_KEY`, `LLM_BASE_URL`, `QUESTION_GEN_MODEL` (writes prompts), `ANSWER_GEN_MODEL` (teacher: writes answers, reviews prompts), `JUDGE_MODEL` (judges answers), `GITHUB_TOKEN`, `LIMIT_GENERATING`, `LIMIT_SCRAPE_PAGES`, `LIMIT_REPOS`, `QUESTIONS_PER_CHUNK`, `REQUEST_DELAY_SECONDS`, `STORAGE_BUCKET`, `STORAGE_PROVIDER`, `BUCKET_NAME`, `BUCKET_PREFIX` |
 | `config/pipeline.yaml` | `sources` (Swan Lake pin, order, sitemap filters, GitHub and Central), `crawl`, `chunk`, `repos` (groups, licence gate), `generate`, `validate`, `export`, `sft` (system prompt), `prompts` (set, nodes, budgets, task mix), `answers` (repairs, judge, `run_tests`), `codebases` (pool, states, context budget), `corpus`, `miner`, `assemble` (dataset version, prompt sets, caps, split, DPO, CPT), `eval` (BBE split, decontamination, benchmarks, baseline models), `graph`, `report`, `storage`, `logging` |
 
 Precedence: environment > `.env` > `pipeline.yaml` > defaults. Empty `.env` values are ignored.

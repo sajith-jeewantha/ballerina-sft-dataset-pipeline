@@ -233,9 +233,9 @@ def _prompts(s: Settings, db: Database) -> dict[str, Any] | None:
             why = (rv.get("reason") or rv.get("filter") or "no reason").strip().rstrip(".")[:90]
             reasons[why] = reasons.get(why, 0) + 1
     samples = [dict(r) for r in db.query(
-        "SELECT id, ref, task_type, difficulty, prompt, review, grounding FROM prompts WHERE set_name = ? "
-        "AND status = 'accepted' AND eval_overlap IS NULL AND context_mode = 'standalone' "
-        "ORDER BY substr(prompt_hash, 1, 8) LIMIT 100",
+        "SELECT id, ref, task_type, difficulty, prompt, review, grounding, COALESCE(kind, 'single') AS kind "
+        "FROM prompts WHERE set_name = ? AND status = 'accepted' AND eval_overlap IS NULL "
+        "AND (unit_id IS NOT NULL OR context_mode = 'standalone') ORDER BY substr(prompt_hash, 1, 8) LIMIT 100",
         (set_name,))]
     models = db.one("SELECT GROUP_CONCAT(DISTINCT writer_model) AS w, GROUP_CONCAT(DISTINCT reviewer_model) AS r "
                     "FROM prompts WHERE set_name = ?", (set_name,))
@@ -635,7 +635,8 @@ def _prompts_html(d: ReportData) -> list[str]:
         score = " · ".join(f"{k} {rv[k]}" for k in ("on_item", "answerable", "clear", "realistic", "task_fit")
                            if k in rv)
         samples.append(
-            f'<div class="qa"><div><span class="tag">{_e(sm["ref"])}</span><span class="tag">{_e(sm["task_type"])}'
+            f'<div class="qa"><div><span class="tag">{_e(sm["kind"])}</span><span class="tag">{_e(sm["ref"])}</span>'
+            f'<span class="tag">{_e(sm["task_type"])}'
             f'</span><span class="tag">{_e(sm["difficulty"])}</span><span class="tag">{_e(score)}</span></div>'
             f'{_render_answer(sm["prompt"])}<p class="muted">Grounding: '
             + _e(", ".join(g.get("urls", [])[:4]) or "none") + "</p></div>")
@@ -658,6 +659,10 @@ def _prompts_html(d: ReportData) -> list[str]:
         '<div class="card scroll"><h3>Accepted by task and difficulty</h3>' + _table(
             ["Task", *diffs, "Total"], matrix_rows, numeric={1, 2, 3, 4}) + "</div>",
         "</div>",
+        *([f'<div class="card scroll" style="margin-top:12px"><h3>By kind</h3>' + _table(
+            ["Kind", "Units", "Planned", "Accepted", "Open", "Given up"],
+            [[k, d["units"], d["budget"], d["accepted"], d["missing"], d["given_up"]]
+             for k, d in plan["kinds"].items()], numeric={1, 2, 3, 4, 5}) + "</div>"] if plan.get("kinds") else []),
         '<div class="two" style="margin-top:12px">',
         f'<div class="card"><h3>Average review scores (1-5)</h3>{_bars(p["scores"])}</div>',
         '<div class="card"><h3>Why prompts were rejected</h3>'

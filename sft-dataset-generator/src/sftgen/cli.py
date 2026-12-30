@@ -2,11 +2,12 @@
 
 Commands (run in this order, or all at once with `run-all`):
   scrape               fetch sources into data/pipeline.db, convert to Markdown, chunk
-  plan-prompts         show the prompt plan: items in scope (prompts.nodes), budgets by priority x
-                       difficulty x task type, accepted so far and open slots (no model calls)
-  generate-prompts     fill open slots: the writer model (DeepSeek) writes prompts per graph item,
-                       grounded in item sources, FTS5 and Central symbols; the judge model reviews
-                       them. Up to LIMIT_GENERATING prompts written per run; data/prompts/<set>/
+  plan-prompts         show the prompt plan by node, by kind (single, same_node, linked, prerequisite,
+                       comparison, scenario, codebase) and for the codebase pool (no model calls)
+  generate-prompts     fill open slots: QUESTION_GEN_MODEL writes prompts per unit (graph items, edges,
+                       topics, pool projects), grounded in item sources, FTS5 and Central symbols;
+                       ANSWER_GEN_MODEL reviews them. Up to LIMIT_GENERATING prompts written per run;
+                       data/prompts/<set>/ (accepted, rejected, coverage, manifest)
   answer-prompts       verified answers to accepted prompts: the teacher answers with the item's
                        grounding; code is built with bal (tests compiled, run only if
                        answers.run_tests), prose is checked by the judge; failures are repaired
@@ -116,7 +117,7 @@ def print_startup(s: Settings, command: str, store: Storage | None = None) -> No
         f"  question model         {s.question_gen_model or '(not set)'}",
         f"  answer model           {s.answer_gen_model or '(not set)'}",
         *([f"  prompt writer          {s.writer_model or '(not set)'}",
-           f"  prompt reviewer        {s.reviewer_model or '(not set)'}",
+           f"  prompt reviewer        {s.prompt_reviewer_model or '(not set)'}",
            f"  prompt set             {s.prompts.set_name} ({len(s.prompts.nodes) or 'all'} nodes)"]
           if command in ("plan-prompts", "generate-prompts") else []),
         *([f"  teacher                {s.answer_gen_model or '(not set)'}",
@@ -214,12 +215,13 @@ def run_command(command: str, s: Settings, db: Database, a: argparse.Namespace) 
             return out
         if command == "plan-prompts":
             from sftgen.generate.prompts import prepare
-            from sftgen.plan.planner import plan, summary
+            from sftgen.plan.planner import plan_with_pool, summary
 
             prep = prepare(db)
-            out = summary(plan(s, db), s.prompts)
+            units, pool = plan_with_pool(s, db)
+            out = summary(units, s.prompts, pool)
             print(_plan_table(out, s), flush=True)
-            return {**prep, **{k: v for k, v in out.items() if k != "nodes"}}
+            return {**prep, **{k: v for k, v in out.items() if k not in ("nodes", "kinds", "pool")}}
         if command == "generate-prompts":
             from sftgen.generate.prompts import run as gen_prompts
 
@@ -281,9 +283,22 @@ def _plan_table(out: dict, s: Settings) -> str:
              for n, d in out["nodes"].items()]
     rows.append(("total", str(out["items"]), str(out["budget"]), str(out["accepted"]), str(out["missing"]),
                  str(out["given_up"])))
-    w = [max(len(r[i]) for r in rows) for i in range(6)]
+    def table(rows: list[tuple[str, ...]]) -> list[str]:
+        w = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+        return ["  " + "  ".join(c.ljust(w[i]) if i == 0 else c.rjust(w[i]) for i, c in enumerate(r)) for r in rows]
+
     lines = [f"Prompt plan '{out['set']}': budgets per item {s.prompts.budgets}, task mix {s.prompts.task_mix}"]
-    lines += ["  " + "  ".join(c.ljust(w[i]) if i == 0 else c.rjust(w[i]) for i, c in enumerate(r)) for r in rows]
+    lines += ["", "By primary node (items = single-item units):", *table(rows)]
+    kinds = [("kind", "units", "prompts", "accepted", "open", "given up")]
+    kinds += [(k, str(d["units"]), str(d["budget"]), str(d["accepted"]), str(d["missing"]), str(d["given_up"]))
+              for k, d in out.get("kinds", {}).items()]
+    lines += ["", f"By kind ({out.get('covered_items', 0)} graph items covered by the plan):", *table(kinds)]
+    pool = out.get("pool")
+    if pool:
+        lines += ["", f"Codebase pool ({pool['file']}, collected {pool.get('generated_at')}): {pool['entries']} "
+                      f"entries, {pool['eligible']} eligible, {pool['planned']} planned, "
+                      f"{pool['with_accepted']} with an accepted prompt",
+                  "  excluded: " + ", ".join(f"{k} {v}" for k, v in pool["excluded"].items())]
     return "\n".join(lines) + "\n"
 
 

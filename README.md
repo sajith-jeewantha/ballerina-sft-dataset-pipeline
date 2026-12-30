@@ -162,7 +162,7 @@ without stopping the run.
 | `sftgen graph sync` | Load the graph into the database and match each item's sources to scraped pages (also runs after every `scrape`) | item: `grounded` · `not_scraped` · `external_only` · `retired` |
 | `sftgen collect-repos` | Snapshot whole Ballerina repositories: the platform's module repos, `ballerina-guides`, wso2 and permissive external repos. Licence-gated, pinned, Swan Lake filter, dedup; up to `LIMIT_REPOS` clones per run. See [Code repositories](#code-repositories) | repo: `collected` · `excluded` · `licence_check` · `failed`; file: `kept` · `duplicate` · `near_duplicate` · `legacy` · `too_large` · `context` |
 | `sftgen plan-prompts` | Show the prompt plan for the graph nodes in scope (`prompts.nodes`): items, budget, accepted and open slots per node. Also builds the FTS5 index and the Central symbol table. No model calls | — |
-| `sftgen generate-prompts` | Fill open slots: the writer model (DeepSeek) writes prompts per graph item from its grounding; the judge model (another family) reviews them. Up to `LIMIT_GENERATING` prompts written per run. See [Item-driven prompts](#item-driven-prompts) | prompt: `accepted` · `rejected` · `duplicate` · `eval_overlap` |
+| `sftgen generate-prompts` | Fill open slots: `QUESTION_GEN_MODEL` writes prompts per unit (graph items, edges, topics, pool projects) from their grounding; `ANSWER_GEN_MODEL` (another family) reviews them. Up to `LIMIT_GENERATING` prompts written per run. See [Item-driven prompts](#item-driven-prompts) | prompt: `accepted` · `rejected` · `duplicate` · `eval_overlap` |
 | `sftgen answer-prompts` | Verified answers to accepted prompts: the teacher answers with the item's grounding; code is built with `bal`, prose is checked by the judge, and failures are repaired with the real errors (up to 3 attempts). Up to `LIMIT_GENERATING` prompts per run. See [Verified answers](#verified-answers) | response: `verified` · `judged` · `failed`; attempt: `pass` · `fail` |
 | `sftgen codebases build` | Fill the codebase pool: 20 Swan Lake projects from the collected repos that build with the pinned `bal`, tagged with graph items, each turned into verified states (compile error, unfinished feature, version drift, failing test). See [Codebase pool](#codebase-pool) | codebase: `active` · `rejected`; state: `pass` · `fail` · `skipped` |
 | `sftgen codebases verify` | Re-check every base and state with `bal`; exits with an error if anything is red | — |
@@ -493,7 +493,9 @@ training; the benchmark eval set is `data/eval/`. Thresholds are in `eval:` in `
 ### Item-driven prompts
 
 `sftgen generate-prompts` writes the training prompts **per knowledge-graph item**, rather than
-per scraped chunk, so coverage follows the graph.
+per scraped chunk, so coverage follows the graph. Besides single-item prompts, the planner makes
+multi-item prompts from the graph's nodes, edges and topics, and codebase prompts about projects in
+the codebase pool. The full design is in [docs/prompt_generation.md](docs/prompt_generation.md).
 
 1. **Plan** (`sftgen plan-prompts`, no model calls). Scope is `prompts.nodes`; the pilot is the
    HTTP cluster (`lib.http`, `topic.rest_api`, services and listeners, resource methods, client
@@ -508,22 +510,23 @@ per scraped chunk, so coverage follows the graph.
    - **FTS5 neighbours:** the best BM25 matches anywhere in the corpus.
 
    Nothing that overlaps the eval set is used.
-3. **Write:** one call per item to the writer, `PROMPT_WRITER_MODEL` (default
-   `ANSWER_GEN_MODEL`, the DeepSeek teacher), with the item, its grounding and the open slots.
+3. **Write:** one call per item to the prompt model, `QUESTION_GEN_MODEL`, with the item, its
+   grounding and the open slots.
 4. **Filter:**
    - prompts that refer to "the excerpts";
    - near-duplicates of prompts already in the set;
    - prompts that overlap the eval set.
-5. **Review:** one call per item to the judge, `JUDGE_MODEL` (default `QUESTION_GEN_MODEL`). It
-   must be a different model family from the writer. It scores each prompt 1–5 for on-item,
+5. **Review:** one call per item to the teacher, `ANSWER_GEN_MODEL`. It must be a different
+   model family from the writer. It scores each prompt 1–5 for on-item,
    answerable, clear, realistic and task fit, and a prompt is accepted only if every score is
    at least 3.
 6. **Gap-fill:** rejected slots stay open. The next run writes them again and shows the writer
    the prompts already accepted, up to 3 writer calls per item.
 
-Outputs, in `data/prompts/<set>/`: `accepted.jsonl` (with `covers`, task type, difficulty,
-grounding URLs and review scores), `rejected.jsonl` and `coverage.json` (planned and accepted
-per item). The report shows the plan per node, the task × difficulty mix, review scores,
+Outputs, in `data/prompts/<set>/`: `accepted.jsonl` (with `kind`, `covers`, task type,
+difficulty, the edge or project `context`, grounding URLs and review scores), `rejected.jsonl`,
+`coverage.json` (planned and accepted per kind, per item and for the pool) and `manifest.json`
+(graph and pool hashes, models, template versions, config). The report shows the plan per node, the task × difficulty mix, review scores,
 rejection reasons and 100 accepted prompts to read. Answers for these prompts come in M6.
 
 ### Verified answers
@@ -863,7 +866,6 @@ Open `.env`, fill these in and **save the file**:
 OPENROUTER_API_KEY=sk-or-...
 QUESTION_GEN_MODEL=qwen/qwen3.8-flash
 ANSWER_GEN_MODEL=deepseek/deepseek-v4.1-flash-1017
-PROMPT_WRITER_MODEL=deepseek/deepseek-v4.1-flash-1017
 JUDGE_MODEL=qwen/qwen3.8-flash
 GITHUB_TOKEN=github_pat_...
 
@@ -1010,7 +1012,7 @@ DPO pass and `cpt/` for continued pretraining. The older Q&A-only export is in
 
 | Where | What | Committed? |
 |---|---|---|
-| `.env` (copy `.env.example`) | `OPENROUTER_API_KEY`, `LLM_BASE_URL`, `QUESTION_GEN_MODEL`, `ANSWER_GEN_MODEL`, `PROMPT_WRITER_MODEL`, `JUDGE_MODEL`, `GITHUB_TOKEN`, the run limits above, and the storage switch (`STORAGE_BUCKET`, `STORAGE_PROVIDER`, `BUCKET_NAME`, `BUCKET_PREFIX`, `LOCAL_DATA_DIR`, `AWS_*`, `S3_ENDPOINT_URL`) | ❌ never |
+| `.env` (copy `.env.example`) | `OPENROUTER_API_KEY`, `LLM_BASE_URL`, `QUESTION_GEN_MODEL` (writes prompts), `ANSWER_GEN_MODEL` (writes answers, reviews prompts), `JUDGE_MODEL`, `GITHUB_TOKEN`, the run limits above, and the storage switch (`STORAGE_BUCKET`, `STORAGE_PROVIDER`, `BUCKET_NAME`, `BUCKET_PREFIX`, `LOCAL_DATA_DIR`, `AWS_*`, `S3_ENDPOINT_URL`) | ❌ never |
 | `config/pipeline.yaml` | source pins and filters, crawl politeness, repo groups, chunk size, concurrency, temperatures, compiler settings, prompts (set, nodes, budgets), answers (repairs, `run_tests`), codebases, corpus, miner, assemble (dataset version, caps, split), eval (split, decontamination, benchmarks, baselines), export, SFT system prompt, report, and bucket snapshot settings. Output paths are relative to `LOCAL_DATA_DIR` | ✅ |
 
 - Precedence: **environment > `.env` > `pipeline.yaml` > defaults**. Empty values in `.env` are
