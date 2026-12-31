@@ -8,6 +8,9 @@ set keeps training data clean. `sftgen assemble` turns everything into SFT, DPO 
 a dataset card. The original chunk-grounded Q&A pipeline is still there and feeds the dataset too.
 Every step is tracked in one SQLite database with an HTML report.
 
+**Balforge** (`harness/`, [section 4](#4-balforge-the-agent-harness)) is the agent harness on top: AI agents
+write, compile and review pairs one topic at a time, using the sources this pipeline collects.
+
 References: [docs/schemas.md](docs/schemas.md) (tables, columns, statuses) ·
 [CHANGELOG.md](CHANGELOG.md) (what changed and why) ·
 [docs/recommendations.md](docs/recommendations.md) (research behind the v2 design).
@@ -27,6 +30,8 @@ References: [docs/schemas.md](docs/schemas.md) (tables, columns, statuses) ·
    the run. Re-runs never repeat finished work.
 5. **Verify where possible.** Answer code is compiled with the real `bal` toolchain.
 6. **Simple to operate.** One CLI, one database file, one self-contained HTML report.
+7. **Code decides, agents propose.** Agents supply text. Compiling, statuses, limits and permissions
+   are enforced by code they can't change.
 
 ---
 
@@ -117,9 +122,10 @@ any two in `data/reports/compare.html`).
 | Eval set | `sftgen/eval/bbe.py`, `sftgen/eval/verify.py` | `build-eval`: pin BBE at the Swan Lake tag, split 30/70 by example name, tag eval items with `node#item`, check them with `bal run` (output vs `.out`) or `bal build`, fingerprint their code, write `data/eval/<version>/` |
 | Prompt planner | `sftgen/plan/planner.py` | Items in scope (`prompts.nodes`), budgets by priority, slots over task mix × the item's difficulties, open slots and gap-fill rounds |
 | Retrieval | `sftgen/retrieval/fts.py`, `symbols.py`, `grounding.py` | FTS5 (BM25) over chunks; Central symbol table parsed from the API reference; per-item grounding: own sources (pages or collected repo files), symbols, node sources, FTS neighbours; eval overlaps excluded |
-| Prompt writer/reviewer | `sftgen/generate/prompts.py`, `prompts/prompt_writer.yaml`, `prompt_reviewer.yaml` | `generate-prompts`: DeepSeek writes prompts per item; filters (source references, near-duplicates, eval overlap); a judge of another family scores them; `data/prompts/<set>/` |
+| Prompt writer/reviewer | `sftgen/generate/prompts.py`, `prompts/prompt_writer.yaml`, `prompt_reviewer.yaml` | `generate-prompts`: writes prompts for single items, for several linked items and for catalogue projects; filters (source references, near-duplicates, eval overlap); a model of another family scores them; `data/prompts/<set>/` |
 | Raw corpus + miner | `sftgen/corpus/raw.py`, `miner.py` | `corpus`: kept Swan Lake `.bal` files from licence-safe repos, decontaminated, generated code weighted 0.3, gzipped parts + manifest + ATTRIBUTION.md, register totals; `mine-fixes`: blobless full-history clones, fix-like commits (message, size, no bots), before/after pairs, decontaminated, `fixes.jsonl` |
 | Dataset assembly | `sftgen/assemble/build.py`, `card.py` | `assemble`: verified/judged prompt answers + Q&A (+ mined fixes, opt in) → decontaminate → dedup (exact, MinHash) → balance by graph item (caps by priority, round-robin over task × difficulty × context mode) → split by group → `data/datasets/<version>/` (SFT, DPO, CPT, coverage, gaps, card, manifest) |
+| Project catalogue | `codebase/`, `sftgen/plan/pool.py` | Metadata of public Ballerina projects (links and commits, no code), so prompts can be about real projects ([docs/codebase_pool.md](docs/codebase_pool.md)) |
 | Codebase pool | `sftgen/codebases/pool.py`, `states.py`, `attach.py`, `stage.py` | `codebases build`: candidates from collected repos, rank, base must build, tag with graph nodes and items, train/eval split; deterministic states (compile error, unfinished feature, version drift, failing test) verified with `bal`; `codebases verify`; `codebases attach`: codebase-task prompts with the project packed in (~14k tokens) |
 | Decontamination | `shared/balpipe_common/decontam.py` | Flag chunks, questions and repo files that copy eval code (exact, MinHash, shingle containment) in `eval_overlap`; held-out chunks get no questions; exports leave overlaps out and re-check their files |
 | Storage switch | `shared/balpipe_common/storage.py` | `LOCAL_DATA_DIR` is the working copy; with `STORAGE_BUCKET=true` it is mirrored to GCS or S3 (fsspec) with the same layout: restore a missing database, upload changed outputs after each phase, gzipped database snapshots |
@@ -147,7 +153,75 @@ sequenceDiagram
 
 ---
 
-## 4. Lineage of records
+## 4. Balforge, the agent harness
+
+```mermaid
+flowchart LR
+    YOU["you"] <-->|plan, approve| MAIN["Balforge<br/>main agent"]
+    MAIN --> PW["prompt-writer"]
+    MAIN --> AW["answer-writer"]
+    MAIN --> AR["answer-reviewer"]
+    PW & AW & AR --> TOOLS["dataset tools<br/>search, compile, test, save"]
+    TOOLS -->|read only| SRC[("graph, docs,<br/>project catalogue")]
+    TOOLS --> OUT[("harness/data<br/>work in progress")]
+    OUT -->|after your yes| HF[("data/hf<br/>good pairs")]
+    MAIN & PW & AW & AR -.->|every model call| GW["gateway<br/>models, hosts, spending"]
+    GW -.-> OR["OpenRouter<br/>the model's set host"]
+    GW -.-> OA["OpenAI<br/>GPT models, chat only"]
+```
+
+| Feature | What it does | Why |
+|---|---|---|
+| **Agents that write and review** | Separate agents write prompts, write answers and check every claim | A writer misses its own mistakes, and an answer can compile and still say something false |
+| **Real compiler checks** | Each saved answer is built with `bal` and its tests are run in a sandbox; the tools set the status, not the agent | A model's word that its code works is not evidence |
+| **`/login` and `/model`** | Add an OpenRouter key, an OpenAI key or both, and pick a model inside Balforge; Claude Opus 5.5 is the default | No settings file to edit. Each key goes only to its own service, and never to a model |
+| **Models by permission** | Only the teacher (DeepSeek V4.1 Flash 1017), two other DeepSeek models and GLM 5.3 Flash can write dataset pairs. `/build-topic` and `/answer-prompts` switch to the teacher. Claude, GPT and the other models are chat only: text they wrote is refused | The answers train another model, and only these come with a licence or terms that allow that |
+| **Spending limits** | A session limit and a total limit, checked before each call | Agents make many calls without asking; a stuck one must not empty your balance |
+| **Permissions and sandbox** | Asks before commands, edits, downloads, exports and saving to `data/hf`. It can read, write, copy, move and delete in the project folder; keys, Git and Balforge's own files stay locked | Agents read web pages and run code, and either can go wrong |
+| **Topics from the knowledge graph** | `/build-topic` finds uncovered items and refuses prompts that repeat existing ones | New pairs should fill gaps, not add copies |
+| **Graph prompts and project prompts** | `/build-topic` writes prompts from the graph and about real GitHub projects in the codebase pool that suit the topic (extend, add a feature, add tests, explain, upgrade) | A coding assistant must work inside existing projects, not only write new code |
+| **Saves to the Hugging Face folders** | Adds new good pairs to `data/hf/`, after you say yes. Old lines never change, and nothing is uploaded | The datasets are ready to upload without copying by hand |
+| **6 to 12 agents at once** | Writers and reviewers work side by side, up to 10 prompts each. They run test programs in a sandbox without asking you | Large batches finish sooner |
+| **Existing prompts** | `/answer-prompts lib.test 5` answers prompts in `data/answers/` that have no answer yet. They keep their ids, and the files are only read | Prompts that are already published should be finished before new ones are written |
+| **Prompts about GitHub projects** | Downloads the project, builds it unchanged, then checks the answer on a copy. A project that is gone or broken is set aside | No money goes on an answer that can't be checked |
+| **Records** | Model, host, thinking level, tokens and cost of each call; sources and reviews of each pair | You can trace how any pair was made |
+
+### How a pair becomes ready
+
+```mermaid
+stateDiagram-v2
+    [*] --> needs_answer: prompt saved
+    needs_answer --> needs_review: answer compiles
+    needs_answer --> needs_repair: answer fails
+    needs_review --> ready: every claim confirmed
+    needs_review --> needs_repair: a false or unproven claim
+    needs_repair --> needs_review: repaired answer compiles
+    needs_answer --> blocked: its GitHub project is gone or broken
+    ready --> [*]: exported when you ask
+```
+
+A prompt gets at most `max_answer_attempts` answers.
+
+### Design choices
+
+- **A gateway instead of an app setting.** Subagents and side calls also reach models. One local server
+  that they all go through can't be skipped by any of them. Every provider's address points to it, so
+  logging in to another provider can't bypass the limits either.
+- **Tools in Python.** They reuse the pipeline's graph, search and compiler checks, so both ways of
+  working judge an answer the same way.
+- **Its own database.** Results go to `harness/data/`; `data/pipeline.db` is opened read-only, so an agent
+  can't damage collected sources or earlier results.
+- **One Code as the base.** It already has the chat screen, subagents, permissions and a sandbox.
+  Its version is pinned.
+
+### Known limits
+
+The reviewer is told not to review its own work, but the code doesn't enforce it. Tests inside an answer
+are compiled, not run.
+
+---
+
+## 5. Lineage of records
 
 ```mermaid
 flowchart LR
@@ -178,7 +252,7 @@ chunk text each answer was grounded in.
 
 ---
 
-## 5. Where data is stored
+## 6. Where data is stored
 
 | Path | What | Rebuildable? |
 |---|---|---|
@@ -197,6 +271,8 @@ chunk text each answer was grounded in.
 | `data/datasets/<version>/` | `sft/{train,eval}.jsonl`, `metadata.jsonl`, `dpo/pairs.jsonl`, `cpt/`, `coverage.csv`, `gaps.jsonl`, `CARD.md`, `card.json`, `ATTRIBUTION.md`, `manifest.json` | yes, `assemble` |
 | `data/cache/mine/` | Blobless bare clones used by `mine-fixes` | yes |
 | `data/codebases/` | `manifest.jsonl`, `<id>/base.tar.gz`, `<id>/states/<kind>.patch` | yes, `codebases build` |
+| `harness/data/` | Balforge's records (`harness.db`) and `exports/<time>/`, in the two published datasets' formats ([fields](harness/README.md#export-format)) | no: made with paid calls |
+| `harness/.state/` | Balforge's settings, chosen model and cost ledger | settings yes, the ledger no |
 | `data/eval/<version>/` | `bbe.jsonl` (eval items), `decontam.jsonl` (fingerprints), `split.json` | yes, `build-eval` |
 | `data/cache/bbe/`, `data/cache/bal-eval/` | BBE examples snapshot per commit; eval check results | yes |
 | `data/cache/repos/` | Temporary clone folders (removed after each snapshot) | yes |
@@ -212,7 +288,7 @@ Tables are described in [docs/schemas.md](docs/schemas.md).
 
 ---
 
-## 6. Repo folder structure
+## 7. Repo folder structure
 
 ```
 shared/balpipe_common/          config.py · db.py · graph.py · lock.py · storage.py · licences.py · dedup.py · decontam.py · ids.py · logging.py
@@ -239,6 +315,13 @@ sft-dataset-generator/
     report.py
     prompts/                    questions.yaml · answer.yaml
   tests/
+harness/                        Balforge (started with ./balforge)
+  src/                          main (launcher) · brand · welcome · setup (permissions, sandbox) · gateway
+  tools/                        server (dataset tools over MCP) · store (records, statuses, export) · checker (compile, tests, projects)
+  agents/ · commands/ · AGENTS.md
+  config.json                   approved models, limits
+codebase/                       catalogue of public Ballerina projects
+scripts/viewer/                 local prompt and answer viewer
 config/pipeline.yaml · .env.example
 ```
 
@@ -246,18 +329,19 @@ config/pipeline.yaml · .env.example
 
 ---
 
-## 7. Configuration
+## 8. Configuration
 
 | Where | Keys |
 |---|---|
 | `.env` | `OPENROUTER_API_KEY`, `LLM_BASE_URL`, `QUESTION_GEN_MODEL` (writes prompts), `ANSWER_GEN_MODEL` (teacher: writes answers, reviews prompts), `JUDGE_MODEL` (judges answers), `GITHUB_TOKEN`, `LIMIT_GENERATING`, `LIMIT_SCRAPE_PAGES`, `LIMIT_REPOS`, `QUESTIONS_PER_CHUNK`, `REQUEST_DELAY_SECONDS`, `STORAGE_BUCKET`, `STORAGE_PROVIDER`, `BUCKET_NAME`, `BUCKET_PREFIX` |
+| `harness/config.json` | `limits` (session, total, output tokens, attempts), `default_model`, `writer_model` (the teacher), `thinking`, `models` (hosts, terms, highest price) |
 | `config/pipeline.yaml` | `sources` (Swan Lake pin, order, sitemap filters, GitHub and Central), `crawl`, `chunk`, `repos` (groups, licence gate), `generate`, `validate`, `export`, `sft` (system prompt), `prompts` (set, nodes, budgets, task mix), `answers` (repairs, judge, `run_tests`), `codebases` (pool, states, context budget), `corpus`, `miner`, `assemble` (dataset version, prompt sets, caps, split, DPO, CPT), `eval` (BBE split, decontamination, benchmarks, baseline models), `graph`, `report`, `storage`, `logging` |
 
 Precedence: environment > `.env` > `pipeline.yaml` > defaults. Empty `.env` values are ignored.
 
 ---
 
-## 8. How to run
+## 9. How to run
 
 ```bash
 # one-time setup
@@ -287,13 +371,16 @@ sftgen run-all          # scrape → generate-questions → generate-answers →
 # the dataset
 sftgen assemble         # data/datasets/v1/ (SFT, DPO, CPT, CARD.md)
 
+# checked pairs with agents, one topic at a time
+npm ci --prefix harness --ignore-scripts && ./balforge
+
 # any time
 sftgen report && open data/reports/report.html
 ```
 
 ---
 
-## 9. Re-running and resuming
+## 10. Re-running and resuming
 
 | Phase | Picks up | Notes |
 |---|---|---|
@@ -314,7 +401,7 @@ that raises is stored with status `failed` and its error, and shows up in the re
 
 ---
 
-## 10. Reliability, politeness and safety
+## 11. Reliability, politeness and safety
 
 - **Politeness:** one honest User-Agent, `REQUEST_DELAY_SECONDS` between requests per host session,
   retries with backoff and `Retry-After`, a GitHub rate-limit wait. There is no proxy or UA rotation.
@@ -335,8 +422,10 @@ that raises is stored with status `failed` and its error, and shows up in the re
 
 ---
 
-## 11. Extending
+## 12. Extending
 
+- **Another Balforge model:** add it to `harness/config.json` with its host, terms and highest price. Set
+  `dataset` to `true` only if those terms allow training other models.
 - **Another source:** write a collector that yields `Candidate`s (`collectors/base.py`), add an
   extractor in `clean/extractors.py`, and add the source name to `sources.order`.
 - **More question types:** extend `CATEGORIES` in `generate/questions.py` and the prompt in

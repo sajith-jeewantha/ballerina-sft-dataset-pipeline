@@ -29,7 +29,6 @@ from balpipe_common.ids import sha256_text
 
 T = TypeVar("T", bound=BaseModel)
 JSON_RE = re.compile(r"\{.*\}|\[.*\]", re.DOTALL)
-FENCE_RE = re.compile(r"```[\w+#-]*\n(.*?)```", re.DOTALL)
 
 
 class LLMError(RuntimeError):
@@ -185,8 +184,3 @@ def parse_json(text: str, schema: type[T]) -> T:
         except (json.JSONDecodeError, ValidationError) as exc:
             last = exc
     raise LLMError(f"could not parse {schema.__name__} from model output: {last}")
-
-
-def first_fence(text: str) -> str | None:
-    m = FENCE_RE.search(text)
-    return m.group(1).strip("\n") if m else None

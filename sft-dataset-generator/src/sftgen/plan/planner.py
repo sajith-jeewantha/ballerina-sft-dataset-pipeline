@@ -35,7 +35,6 @@ PRIORITY_ORDER = {"core": 0, "important": 1, "long_tail": 2}
 
 
 GRAPH_KINDS = ("same_node", "linked", "prerequisite", "comparison", "scenario")
-KINDS = ("single", *GRAPH_KINDS, "codebase")
 CODEBASE_TASK_TYPES = {"extend": "write_code", "add_feature": "write_code", "add_tests": "write_code",
                        "upgrade": "fix_code", "explain": "explain"}
 
@@ -88,9 +87,6 @@ class Unit:
                 out.append(slot)
                 left[slot] -= 1
         return out
-
-
-ItemPlan = Unit  # the name M5 used
 
 
 def _h(text: str) -> int:

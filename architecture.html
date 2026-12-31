@@ -94,13 +94,13 @@ footer .links a{margin-right:4px}
     <h1>Ballerina SFT Dataset Pipeline</h1>
     <p>Builds supervised fine-tuning datasets for <strong>Qwen3.8-27B</strong> on Ballerina Swan Lake 2201.14.1. A knowledge graph decides what to cover; prompts are written per graph item and reviewed; the teacher's answers are checked with the real <code>bal</code> toolchain and repaired with its errors; real projects give codebase tasks; a held-out eval set keeps training data clean; and <code>sftgen assemble</code> turns it all into SFT, DPO and CPT data with a dataset card. Every step is tracked in one SQLite database with an HTML report.</p>
     <span class="repo-url">Repository: <a href="https://github.com/sajith-jeewantha/ballerina-sft-dataset-pipeline">github.com/sajith-jeewantha/ballerina-sft-dataset-pipeline</a></span>
-    <span class="status">Plan v2: milestones M0–M10 built; model runs need an API key. See the <a href="https://github.com/sajith-jeewantha/ballerina-sft-dataset-pipeline/blob/main/docs/PLAN.md" style="color:inherit">plan</a> and <a href="https://github.com/sajith-jeewantha/ballerina-sft-dataset-pipeline/blob/main/CHANGELOG.md" style="color:inherit">changelog</a></span>
+    <span class="status">Two ways to work: Balforge agents, or the sftgen pipeline</span>
   </div>
 </header>
 
 <nav class="toc" aria-label="Sections">
   <div class="wrap">
-    <a href="#principles">Principles</a><a href="#flow">Data flow</a><a href="#components">Phases</a>
+    <a href="#principles">Principles</a><a href="#balforge">Balforge</a><a href="#flow">Data flow</a><a href="#components">Phases</a>
     <a href="#sources">Sources</a><a href="#outputs">Dataset</a><a href="#storage">Storage</a><a href="#limits">Limits</a><a href="#report">Report</a>
     <a href="#repo">Repo layout</a><a href="#config">Config</a><a href="#run">Run</a><a href="#resume">Resume</a><a href="#safety">Reliability</a>
   </div>
@@ -120,8 +120,52 @@ footer .links a{margin-right:4px}
   </div>
 </div></section>
 
+<section id="balforge"><div class="wrap">
+  <h2>Balforge, the agent harness</h2>
+  <p class="lead">AI agents write, compile and review prompt-answer pairs on your computer, with your own OpenRouter key, and an OpenAI key if you have one. They search the sources the pipeline collects.</p>
+  <div class="card diagram"><pre class="mermaid">
+flowchart LR
+    YOU["you"] <-->|plan, approve| MAIN["Balforge<br/>main agent"]
+    MAIN --> PW["prompt-writer"]
+    MAIN --> AW["answer-writer"]
+    MAIN --> AR["answer-reviewer"]
+    PW &amp; AW &amp; AR --> TOOLS["dataset tools<br/>search, compile, test, save"]
+    TOOLS -->|read only| SRC[("graph, docs,<br/>project catalogue")]
+    TOOLS --> OUT[("harness/data<br/>work in progress")]
+    OUT -->|after your yes| HF[("data/hf<br/>good pairs")]
+    MAIN &amp; PW &amp; AW &amp; AR -.->|every model call| GW["gateway<br/>models, hosts, spending"]
+    GW -.-> OR["OpenRouter<br/>the model's set host"]
+    GW -.-> OA["OpenAI<br/>GPT models, chat only"]
+  </pre></div>
+  <h3 style="margin:26px 0 10px;font-size:16px">What it adds, and why</h3>
+  <div class="card tbl"><table>
+    <thead><tr><th>Feature</th><th>What it does</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Agents that write and review</strong></td><td>Separate agents write prompts, write answers and check every claim</td><td>A writer misses its own mistakes, and an answer can compile and still say something false</td></tr>
+      <tr><td><strong>Real compiler checks</strong></td><td>Each saved answer is built with <code>bal</code> and its tests are run in a sandbox; the tools set the status, not the agent</td><td>A model's word that its code works is not evidence</td></tr>
+      <tr><td><strong><code>/login</code> and <code>/model</code></strong></td><td>Add an OpenRouter key, an OpenAI key or both, and pick a model inside Balforge; Claude Opus 5.5 is the default</td><td>No settings file to edit. Each key goes only to its own service, and never to a model</td></tr>
+      <tr><td><strong>Models by permission</strong></td><td>Only the teacher (DeepSeek V4.1 Flash 1017), two other DeepSeek models and GLM 5.3 Flash can write dataset pairs. <code>/build-topic</code> and <code>/answer-prompts</code> switch to the teacher. Claude, GPT and the other models are chat only: text they wrote is refused</td><td>The answers train another model, and only these come with a licence or terms that allow that</td></tr>
+      <tr><td><strong>Spending limits</strong></td><td>A session limit and a total limit, checked before each call</td><td>Agents make many calls without asking; a stuck one must not empty your balance</td></tr>
+      <tr><td><strong>Permissions and sandbox</strong></td><td>Asks before commands, edits, downloads, exports and saving to <code>data/hf</code>. It can read, write, copy, move and delete in the project folder; keys, Git and Balforge's own files stay locked</td><td>Agents read web pages and run code, and either can go wrong</td></tr>
+      <tr><td><strong>Topics from the knowledge graph</strong></td><td><code>/build-topic</code> finds uncovered items and refuses prompts that repeat existing ones</td><td>New pairs should fill gaps, not add copies</td></tr>
+      <tr><td><strong>Graph prompts and project prompts</strong></td><td><code>/build-topic</code> writes prompts from the graph and about real GitHub projects in the codebase pool that suit the topic (extend, add a feature, add tests, explain, upgrade)</td><td>A coding assistant must work inside existing projects, not only write new code</td></tr>
+      <tr><td><strong>Saves to the Hugging Face folders</strong></td><td>Adds new good pairs to <code>data/hf/</code>, after you say yes. Old lines never change, and nothing is uploaded</td><td>The datasets are ready to upload without copying by hand</td></tr>
+      <tr><td><strong>6 to 12 agents at once</strong></td><td>Writers and reviewers work side by side, up to 10 prompts each. They run test programs in a sandbox without asking you</td><td>Large batches finish sooner</td></tr>
+      <tr><td><strong>Existing prompts</strong></td><td><code>/answer-prompts lib.test 5</code> answers prompts in <code>data/answers/</code> that have no answer yet. They keep their ids, and the files are only read</td><td>Prompts that are already published should be finished before new ones are written</td></tr>
+      <tr><td><strong>Prompts about GitHub projects</strong></td><td>Downloads the project, builds it unchanged, then checks the answer on a copy. A project that is gone or broken is set aside</td><td>No money goes on an answer that can't be checked</td></tr>
+      <tr><td><strong>Records</strong></td><td>Model, host, thinking level, tokens and cost of each call; sources and reviews of each pair</td><td>You can trace how any pair was made</td></tr>
+    </tbody></table></div>
+  <h3 style="margin:26px 0 10px;font-size:16px">Start it</h3>
+<pre class="block">npm ci --prefix harness --ignore-scripts    # once
+./balforge                                  # opens the chat screen
+/login openrouter                           # add your key (once); /model picks a model
+/login openai                               # optional: GPT models with your OpenAI key
+/build-topic concept.maps 5                 # shows a plan and waits for your yes
+/answer-prompts lib.test 5                  # the same, for existing prompts without an answer</pre>
+</div></section>
+
 <section id="flow"><div class="wrap">
-  <h2>End-to-end data flow</h2>
+  <h2>Pipeline data flow</h2>
   <p class="lead">Every phase reads from and writes to <code>data/pipeline.db</code>. The report is rebuilt after every command, and with <code>STORAGE_BUCKET=true</code> the outputs are pushed to the bucket.</p>
   <div class="card diagram"><pre class="mermaid">
 flowchart TB
@@ -319,12 +363,14 @@ Report     data/reports/report.html</pre></div>
 
 <section id="repo"><div class="wrap">
   <h2>Repo folder structure</h2>
-  <p class="lead">Two projects plus a shared package. <code>sftgen</code> is the single CLI.</p>
+  <p class="lead">Two Python projects plus a shared package, run with <code>sftgen</code>, and the agent harness, run with <code>./balforge</code>.</p>
 <pre class="block">ballerina-sft-dataset-pipeline/
 ├── README.md · ARCHITECTURE.md · architecture.html · CHANGELOG.md · LICENSE
 ├── .env.example · config/pipeline.yaml · config/sources.lock.json
+├── balforge · harness/   the agent harness: src/ · tools/ · agents/ · commands/ · config.json
+├── codebase/   catalogue of public Ballerina projects (metadata, no code)
 ├── graph/  graph.json · SOURCE.json
-├── docs/  PLAN.md · schemas.md · licence-register.csv · recommendations.md
+├── docs/  codebase_pool.md · prompt_generation.md · PLAN.md · schemas.md · licence-register.csv · recommendations.md
 ├── shared/balpipe_common/   config · db · graph · lock · storage · licences · dedup · decontam · ids · logging
 ├── scraper/ballerinascraper/
 │   ├── ballerinascraper/  scrape.py · bbe_source.py · repos.py (collect-repos)
@@ -451,7 +497,7 @@ const STAGES = [
    logic:"Budget per item by priority, split over the task mix and the item's difficulties. Shows open slots per node. No model calls."},
   {id:"prompts", name:"generate-prompts", color:"--s-gen", module:"sftgen.generate.prompts · sftgen.retrieval",
    cmd:"LIMIT_GENERATING=30 sftgen generate-prompts", inputs:"open slots + grounding (item sources, FTS5, Central symbols)", outputs:"prompts (accepted / rejected / duplicate / eval_overlap)",
-   logic:"DeepSeek writes prompts per item; filters drop source references, near-duplicates and eval overlaps; a reviewer from another model family scores them. Rejected slots are refilled in later rounds."},
+   logic:"Writes prompts for single items, for several linked items and for catalogue projects; filters drop source references, near-duplicates and eval overlaps; a reviewer from another model family scores them. Rejected slots are refilled in later rounds."},
   {id:"codebases", name:"codebases", color:"--s-process", module:"sftgen.codebases",
    cmd:"sftgen codebases build | verify | attach", inputs:"Ballerina.toml projects in collected repos", outputs:"codebases, codebase_states, codebase-task prompts, data/codebases/",
    logic:"A pool of 100 projects whose base builds with bal. Deterministic broken states (compile error, unfinished feature, version drift, failing test), each verified. Attach packs the project into a prompt (~14k tokens)."},

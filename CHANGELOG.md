@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased (branch `feat/harness`)
+
+- **Balforge, the agent harness** (`./balforge`, `harness/`, see [harness/README.md](harness/README.md)): agents
+  on One Code 0.10.0 write prompts, write answers and review them, on this project's graph and documentation.
+  - Its own name, logo and green theme, for dark and light terminals.
+  - `/login` adds an OpenRouter key, an OpenAI key or both, and `/model` picks a model. The default is
+    Claude Opus 5.5, for chat only, like the three OpenAI models (GPT-6.3 Astra, GPT-6.2 Sol, GPT-6 Luna).
+  - The OpenAI models run through OpenRouter or at OpenAI itself. Each key goes only to its own service.
+  - `/build-topic` switches to the teacher, DeepSeek V4.1 Flash 1017. Only DeepSeek models and GLM 5.3 Flash
+    can write dataset pairs, and each saved text is checked against the model that wrote it.
+  - Every model call goes through a local gateway: approved models on approved hosts, with a session and a
+    total spending limit. Model, host, thinking level and cost are recorded.
+  - The dataset tools compile each answer and set its status. Prompts that repeat an existing one are refused.
+  - `/answer-prompts` answers existing prompts that have no answer yet, with their original ids. It also handles
+    prompts about GitHub projects: the project is downloaded, built unchanged, and the answer is checked on a copy.
+  - `/build-topic` also writes prompts about real GitHub projects from the codebase pool, chosen by topic and licence.
+  - Ready pairs are added to `data/hf/` after a yes. Existing lines never change.
+  - 6 to 12 agents work at once, and `run_code` runs their test programs in the sandbox without a permission question.
+  - Tests in an answer are run in a sandbox, so `build_ok` also means that its tests pass.
+  - Exports have the formats of the published `ballerina-sft` and `ballerina-sft-prompts` datasets, so new pairs
+    load together with the existing ones. Sources, attempts and models go to a separate details file.
+  - The shell is sandboxed. The agents can change files in the project after asking; keys, Git and Balforge's own files stay locked.
+- **Removed:** `scripts/answers/` and `docs/answer_generation_instruction.md`, which Balforge replaces, and
+  unused functions.
+
 ## Unreleased (branch `feat/codebase-pool`)
 
 - **Codebase pool** (`codebase/`, see [docs/codebase_pool.md](docs/codebase_pool.md)): a one-off

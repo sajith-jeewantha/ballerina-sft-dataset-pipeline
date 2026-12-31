@@ -34,7 +34,7 @@ Other folders such as `data/corpus/` and `data/eval/` are not listed.
 Each record is shown as:
 
 - **Conversation:** records with `messages` show the user prompt and the assistant answer. Records with only a
-  `prompt` (prompt files and Pipit input files) show the prompt alone.
+  `prompt` (prompt files and answer input files) show the prompt alone.
 - **Tags:** node, kind, task type, difficulty, context mode and status (`verification.status` or `status`).
 - **Details:** covers, edge, codebase repo link with path and ref, context files, verification (with the first
   compiler error, if any), teacher, checklist, grounding URLs, unit and graph version.

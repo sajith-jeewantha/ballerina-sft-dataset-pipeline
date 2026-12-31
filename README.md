@@ -20,6 +20,12 @@ programming language (Swan Lake 2201.14.1).
 - **Dataset v1:** `sftgen assemble` writes SFT train/eval, DPO pairs, a ~35M-token CPT corpus and a
   dataset card.
 
+There are two ways to work:
+
+- **[Balforge](#balforge-the-agent-harness)**, the agent harness: AI agents write, compile and review
+  prompt-answer pairs on your computer while you approve the steps.
+- **`sftgen`**, the pipeline: one command per phase, for collecting sources and for large batch runs.
+
 The original chunk-grounded Q&A pipeline (questions and answers from the same chunk, citing its
 URL) is still here and feeds the dataset too. Every step is tracked in one SQLite database, and an
 HTML report shows progress after every command. The plan and milestone status are in
@@ -32,6 +38,7 @@ HTML report shows progress after every command. The plan and milestone status ar
 
 ## Contents
 
+- [Balforge, the agent harness](#balforge-the-agent-harness)
 - [How it works](#how-it-works)
 - [Data sources](#data-sources)
 - [Phases and commands](#phases-and-commands)
@@ -50,7 +57,66 @@ HTML report shows progress after every command. The plan and milestone status ar
 
 ---
 
+## Balforge, the agent harness
+
+Balforge (Ballerina + forge) builds checked training pairs with AI agents. It runs on your computer
+with your own OpenRouter key, and an OpenAI key if you have one, on [One Code](https://github.com/IsuruMaduranga/one-code), and uses this
+project's graph, documentation and compiler checks.
+
+![Balforge builds one pair: it plans, writes a prompt and an answer, compiles it and reviews it](docs/images/balforge.gif)
+
+*The models' replies in this demo are scripted. The tools, the compiler and the checks are real: the compiler
+rejects the first answer, and the writer repairs it.*
+
+```bash
+npm ci --prefix harness --ignore-scripts    # once
+./balforge                                  # opens the chat screen
+```
+
+Inside, type `/login openrouter` to add your key, and `/model` if you want another model. `/login openai` adds
+an OpenAI key, for GPT models at OpenAI itself. Then type
+`/build-topic concept.maps 5` for new pairs, or `/answer-prompts lib.test 5` for existing prompts without an answer. Both show a plan and wait for your yes.
+
+```mermaid
+flowchart LR
+    YOU["you"] <-->|plan, approve| MAIN["Balforge<br/>main agent"]
+    MAIN --> PW["prompt-writer"]
+    MAIN --> AW["answer-writer"]
+    MAIN --> AR["answer-reviewer"]
+    PW & AW & AR --> TOOLS["dataset tools<br/>search, compile, test, save"]
+    TOOLS -->|read only| SRC[("graph, docs,<br/>project catalogue")]
+    TOOLS --> OUT[("harness/data<br/>work in progress")]
+    OUT -->|after your yes| HF[("data/hf<br/>good pairs")]
+    MAIN & PW & AW & AR -.->|every model call| GW["gateway<br/>models, hosts, spending"]
+    GW -.-> OR["OpenRouter<br/>the model's set host"]
+    GW -.-> OA["OpenAI<br/>GPT models, chat only"]
+```
+
+| Feature | What it does | Why |
+|---|---|---|
+| **Agents that write and review** | Separate agents write prompts, write answers and check every claim | A writer misses its own mistakes, and an answer can compile and still say something false |
+| **Real compiler checks** | Each saved answer is built with `bal` and its tests are run in a sandbox; the tools set the status, not the agent | A model's word that its code works is not evidence |
+| **`/login` and `/model`** | Add an OpenRouter key, an OpenAI key or both, and pick a model inside Balforge; Claude Opus 5.5 is the default | No settings file to edit. Each key goes only to its own service, and never to a model |
+| **Models by permission** | Only the teacher (DeepSeek V4.1 Flash 1017), two other DeepSeek models and GLM 5.3 Flash can write dataset pairs. `/build-topic` and `/answer-prompts` switch to the teacher. Claude, GPT and the other models are chat only: text they wrote is refused | The answers train another model, and only these come with a licence or terms that allow that |
+| **Spending limits** | A session limit and a total limit, checked before each call | Agents make many calls without asking; a stuck one must not empty your balance |
+| **Permissions and sandbox** | Asks before commands, edits, downloads, exports and saving to `data/hf`. It can read, write, copy, move and delete in the project folder; keys, Git and Balforge's own files stay locked | Agents read web pages and run code, and either can go wrong |
+| **Topics from the knowledge graph** | `/build-topic` finds uncovered items and refuses prompts that repeat existing ones | New pairs should fill gaps, not add copies |
+| **Graph prompts and project prompts** | `/build-topic` writes prompts from the graph and about real GitHub projects in the codebase pool that suit the topic (extend, add a feature, add tests, explain, upgrade) | A coding assistant must work inside existing projects, not only write new code |
+| **Saves to the Hugging Face folders** | Adds new good pairs to `data/hf/`, after you say yes. Old lines never change, and nothing is uploaded | The datasets are ready to upload without copying by hand |
+| **6 to 12 agents at once** | Writers and reviewers work side by side, up to 10 prompts each. They run test programs in a sandbox without asking you | Large batches finish sooner |
+| **Existing prompts** | `/answer-prompts lib.test 5` answers prompts in `data/answers/` that have no answer yet. They keep their ids, and the files are only read | Prompts that are already published should be finished before new ones are written |
+| **Prompts about GitHub projects** | Downloads the project, builds it unchanged, then checks the answer on a copy. A project that is gone or broken is set aside | No money goes on an answer that can't be checked |
+| **Records** | Model, host, thinking level, tokens and cost of each call; sources and reviews of each pair | You can trace how any pair was made |
+
+It needs Node.js 22.19+, the Python environment and Ballerina from the [quick start](#quick-start-step-by-step),
+and the saved documentation in `data/pipeline.db` (`sftgen scrape`, `sftgen graph sync`). Commands, limits
+and how to add a model: [harness/README.md](harness/README.md).
+
+---
+
 ## How it works
+
+This is the `sftgen` pipeline. It collects the sources that Balforge's agents search.
 
 ```mermaid
 flowchart TB
@@ -776,10 +842,15 @@ BUCKET_PREFIX=              # optional sub-folder
 ```
 ballerina-sft-dataset-pipeline/
 ├── README.md · ARCHITECTURE.md · architecture.html · CHANGELOG.md · LICENSE
+├── balforge                      # starts the agent harness
+├── harness/                      # Balforge: gateway and setup (src/) · dataset tools (tools/) · agents/ · commands/
 ├── .env.example                  # secrets, models and run limits template
 ├── config/pipeline.yaml          # all non-secret settings
 ├── graph/                        # graph.json (knowledge graph) · SOURCE.json (upstream commit, hash)
+├── codebase/                     # catalogue of public Ballerina projects: metadata and links, no code
 ├── docs/
+│   ├── codebase_pool.md          # the project catalogue
+│   ├── prompt_generation.md      # how prompts are planned from the graph and the catalogue
 │   ├── PLAN.md                   # plan v2: research, milestones M0–M10, status
 │   ├── licence-register.csv      # every repo seen: licence, verdict, use, corpus totals
 │   ├── recommendations.md        # design research (v2; partly superseded, see note inside)
@@ -809,6 +880,7 @@ ballerina-sft-dataset-pipeline/
 │   │   ├── report.py
 │   │   └── prompts/              # versioned prompt templates (questions, answers, writer, reviewer, judge, eval)
 │   └── tests/
+├── scripts/viewer/               # browse prompts and answers in your browser
 └── data/                         # gitignored (LOCAL_DATA_DIR): pipeline.db · datasets/ · corpus/ ·
                                   #   codebases/ · eval/ · prompts/ · answers/ · repos/ · dataset.jsonl ·
                                   #   sft/ · reports/ (report.html, compare.html, history/) · cache/ · .storage/
@@ -1013,6 +1085,7 @@ DPO pass and `cpt/` for continued pretraining. The older Q&A-only export is in
 | Where | What | Committed? |
 |---|---|---|
 | `.env` (copy `.env.example`) | `OPENROUTER_API_KEY`, `LLM_BASE_URL`, `QUESTION_GEN_MODEL` (writes prompts), `ANSWER_GEN_MODEL` (writes answers, reviews prompts), `JUDGE_MODEL`, `GITHUB_TOKEN`, the run limits above, and the storage switch (`STORAGE_BUCKET`, `STORAGE_PROVIDER`, `BUCKET_NAME`, `BUCKET_PREFIX`, `LOCAL_DATA_DIR`, `AWS_*`, `S3_ENDPOINT_URL`) | ❌ never |
+| `harness/config.json` | Balforge: approved models and their hosts, spending limits, thinking level | ✅ |
 | `config/pipeline.yaml` | source pins and filters, crawl politeness, repo groups, chunk size, concurrency, temperatures, compiler settings, prompts (set, nodes, budgets), answers (repairs, `run_tests`), codebases, corpus, miner, assemble (dataset version, caps, split), eval (split, decontamination, benchmarks, baselines), export, SFT system prompt, report, and bucket snapshot settings. Output paths are relative to `LOCAL_DATA_DIR` | ✅ |
 
 - Precedence: **environment > `.env` > `pipeline.yaml` > defaults**. Empty values in `.env` are
@@ -1042,7 +1115,14 @@ the statuses:
 pytest shared/tests scraper/ballerinascraper/tests sft-dataset-generator/tests
 ```
 
-The tests cover:
+Balforge's own tests (no model is called):
+
+```bash
+npm test --prefix harness
+.venv/bin/python -m pytest harness/test
+```
+
+The pipeline tests cover:
 
 - config and limits
 - the SQLite store and run tracking
@@ -1060,8 +1140,6 @@ The tests cover:
 - the codebase pool and its states, the raw corpus and the commit miner
 - dataset assembly: dedup, eval overlap, caps per item, the group split, DPO, CPT, gaps and the card
 
-123 tests in all.
-
 ---
 
 ## Documentation
@@ -1069,8 +1147,12 @@ The tests cover:
 | Document | Contents |
 |---|---|
 | [Architecture page](https://sajith-jeewantha.github.io/ballerina-sft-dataset-pipeline/architecture.html) | Interactive diagrams and phase explorer |
+| [harness/README.md](harness/README.md) | Balforge: setup, commands, models, limits |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Components, data flow, storage, reliability |
 | [docs/PLAN.md](docs/PLAN.md) | Plan v2: research, milestones M0–M10 and their status |
+| [docs/codebase_pool.md](docs/codebase_pool.md) | The catalogue of public Ballerina projects |
+| [docs/prompt_generation.md](docs/prompt_generation.md) | How prompts are planned from the graph and the catalogue |
+| [scripts/viewer/README.md](scripts/viewer/README.md) | The local prompt and answer viewer |
 | [docs/schemas.md](docs/schemas.md) | SQLite tables, columns and statuses |
 | [docs/recommendations.md](docs/recommendations.md) | Research behind the v2 design choices |
 | [CHANGELOG.md](CHANGELOG.md) | What changed and why |

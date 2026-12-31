@@ -567,7 +567,3 @@ class RunTracker:
 
     def flush(self) -> None:
         self.db.update("runs", self.id, {"stats": json.dumps(self.stats)})
-
-
-def open_db(path: Path) -> Database:
-    return Database(path)

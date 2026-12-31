@@ -1,0 +1,19 @@
+{
+  "name": "balforge",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Balforge: a local agent harness for building Ballerina SFT datasets, on One Code.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "@one-ai/one-code": "0.10.0"
+  },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "check": "node src/main.mjs check",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

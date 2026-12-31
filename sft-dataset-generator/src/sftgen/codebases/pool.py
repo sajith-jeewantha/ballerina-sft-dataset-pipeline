@@ -139,11 +139,6 @@ def tag(db: Database, nodes_info: dict[str, dict[str, Any]], c: Candidate) -> tu
     return nodes, items
 
 
-def files_of(db: Database, cid: str) -> dict[str, str]:
-    row = db.one("SELECT files FROM codebases WHERE id = ?", (cid,))
-    return json.loads(row["files"]) if row else {}
-
-
 def save(db: Database, s: Settings, c: Candidate, score: float, nodes: list[str], items: list[str], status: str,
          detail: str | None) -> None:
     values = {"repo_id": c.repo_id, "full_name": c.full_name, "root": c.root, "commit_sha": c.commit, "spdx": c.spdx,

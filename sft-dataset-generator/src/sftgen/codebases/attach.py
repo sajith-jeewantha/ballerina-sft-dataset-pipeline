@@ -28,7 +28,6 @@ from balpipe_common.ids import content_hash
 
 TASK = {"compile_error": "fix_code", "unfinished_feature": "write_code", "version_drift": "fix_code",
         "failing_test": "fix_code"}
-STUB = 'panic error("not implemented");'
 
 
 def _fence(path: str, text: str) -> str:

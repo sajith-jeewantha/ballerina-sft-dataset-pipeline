@@ -44,7 +44,7 @@ from balpipe_common.decontam import Decontaminator
 from balpipe_common.ids import content_hash
 
 from sftgen.clean.dedup import QuestionDeduper
-from sftgen.generate.llm import LLMClient, Usage, load_prompt
+from sftgen.generate.llm import LLMClient, load_prompt
 from sftgen.generate.questions import record_usage
 from sftgen.plan.planner import Unit, plan, plan_with_pool, summary
 from sftgen.retrieval import fts, symbols

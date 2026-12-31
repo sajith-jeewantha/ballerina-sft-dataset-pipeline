@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import os
-from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
@@ -232,7 +231,6 @@ class SftCfg(BaseModel):
 
 PILOT_NODES = ["lib.http", "topic.rest_api", "concept.services_listeners", "concept.resource_methods",
                "concept.client_objects", "lib.auth", "lib.jwt", "lib.oauth2", "lib.mime"]
-TASK_TYPES = ["write_code", "use_api", "explain", "fix_code", "design"]
 
 
 class KindCfg(BaseModel):
@@ -679,8 +677,3 @@ def load_settings(config_path: str | Path | None = None, root: Path | None = Non
     finally:
         _ACTIVE_YAML = None
     return settings
-
-
-@lru_cache(maxsize=1)
-def get_settings() -> Settings:
-    return load_settings()
