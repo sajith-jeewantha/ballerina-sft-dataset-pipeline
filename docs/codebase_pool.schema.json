@@ -1,0 +1,583 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "codebase_pool.schema.json",
+  "title": "Ballerina codebase pool",
+  "description": "Metadata catalog of Ballerina repos, packages, Central packages and BBE programs. Produced once as data. Each line of codebase/codebase_pool.jsonl is an entry (this schema's root, #/$defs/entry); each line of codebase/codebase_repos.jsonl is a repo (#/$defs/repo); codebase/codebase_pool_metadata.json is #/$defs/metadata.",
+  "$ref": "#/$defs/entry",
+  "$defs": {
+    "metadata": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "generated_at",
+        "current_threshold",
+        "counts",
+        "categories"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "sub_folder_scan": {
+          "type": "string"
+        },
+        "current_threshold": {
+          "type": "string",
+          "description": "lowest 2201.x counted as current"
+        },
+        "queries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "counts": {
+          "type": "object"
+        },
+        "api_calls": {
+          "type": "object"
+        },
+        "categories": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "codebase/codebase_pool_metadata.json"
+    },
+    "repo": {
+      "type": "object",
+      "required": [
+        "full_name",
+        "url",
+        "match_reasons",
+        "scan"
+      ],
+      "properties": {
+        "full_name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "owner_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "homepage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "GitHub's main language"
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "stars": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "forks": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "watchers": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "open_issues": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "fork": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pushed_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size_kb": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "default_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "license_spdx": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "license_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visibility": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "match_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "org:<name> | topic | language | name | central_source"
+        },
+        "scan": {
+          "enum": [
+            "snapshot",
+            "tree",
+            "root_only"
+          ],
+          "description": "snapshot: read from collect-repos data; tree: git tree listing; root_only: only the root Ballerina.toml"
+        },
+        "local": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "collect-repos record: group, status, commit_sha, licence_verdict, licence_spdx, snapshot"
+        },
+        "tree_signals": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "files, truncated, has_dockerfile, has_k8s, has_ci, has_cloud_toml, has_config_toml, has_openapi"
+        },
+        "package_count": {
+          "type": "integer"
+        },
+        "skipped_fixture_packages": {
+          "type": "integer",
+          "description": "Ballerina.toml files under test resources / fixtures, not listed as entries"
+        },
+        "packages_truncated": {
+          "type": "integer"
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": [
+        "id",
+        "entry_kind",
+        "name",
+        "sources",
+        "category",
+        "confidence",
+        "category_reasons",
+        "signals"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "gh:<owner>/<repo>[:<path>] | central:<org>/<name> | bbe:<name>"
+        },
+        "entry_kind": {
+          "enum": [
+            "package",
+            "example",
+            "test_package",
+            "repo",
+            "central_package",
+            "bbe"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "full_name of a line in codebase_repos.jsonl (no such line for BBE / unmatched Central sources)"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "package folder in the repo ('' = root)"
+        },
+        "url": {
+          "type": "string"
+        },
+        "docs_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "commit or branch the metadata was read at"
+        },
+        "package": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "from Ballerina.toml",
+          "properties": {
+            "toml_format": {
+              "enum": [
+                "package",
+                "project",
+                "implicit",
+                "unparseable",
+                "missing"
+              ],
+              "description": "package: Swan Lake [package]; project: 1.x [project]; implicit: no [package] (Swan Lake names it after the folder)"
+            },
+            "org": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "distribution": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "license": {},
+            "keywords": {
+              "type": "array"
+            },
+            "authors": {
+              "type": "array"
+            },
+            "repository": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "template": {
+              "type": "boolean"
+            },
+            "platform": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "java_dependencies": {
+              "type": "integer"
+            },
+            "tools": {
+              "type": "array"
+            },
+            "build_options": {
+              "type": "array"
+            }
+          }
+        },
+        "dependencies": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "from Dependencies.toml",
+          "properties": {
+            "distribution_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dependencies_toml_version": {},
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "every package in Dependencies.toml (direct and transitive), language internals left out"
+            },
+            "direct": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "org/name of the packages the package imports directly (its own [[package]] dependencies plus packages with a `modules` list), language internals and test-only packages left out"
+            },
+            "test_only": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "direct dependencies with scope testOnly"
+            }
+          }
+        },
+        "ballerina_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ballerina_version_source": {
+          "enum": [
+            "Dependencies.toml",
+            "Ballerina.toml",
+            "central",
+            null
+          ]
+        },
+        "era": {
+          "enum": [
+            "swan_lake",
+            "swan_lake_preview",
+            "1.x",
+            "0.x",
+            null
+          ]
+        },
+        "content": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "only for snapshot / tree scans",
+          "properties": {
+            "bal_files": {
+              "type": "integer"
+            },
+            "loc": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "test_files": {
+              "type": "integer"
+            },
+            "legacy_syntax_files": {
+              "type": "integer"
+            },
+            "has_readme": {
+              "type": "boolean"
+            },
+            "has_tests": {
+              "type": "boolean"
+            }
+          }
+        },
+        "central": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "latest release on Ballerina Central",
+          "properties": {
+            "org": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "ballerina_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "platform": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "keywords": {
+              "type": "array"
+            },
+            "licenses": {
+              "type": "array"
+            },
+            "pull_count": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "published_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "is_deprecated": {
+              "type": "boolean"
+            },
+            "source_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "duplicate_of": {
+          "type": "string",
+          "description": "id of the first entry with the same org/name/version"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "github",
+              "central",
+              "bbe"
+            ]
+          }
+        },
+        "category": {
+          "enum": [
+            "complete_current",
+            "complete_outdated",
+            "legacy",
+            "incomplete",
+            "archived",
+            "not_a_project",
+            "unclassified"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "category_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "signals": {
+          "type": "object",
+          "description": "raw inputs the category was decided from"
+        }
+      }
+    }
+  }
+}

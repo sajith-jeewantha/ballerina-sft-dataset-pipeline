@@ -1,0 +1,222 @@
+{
+  "limits": {
+    "session_usd": 5.0,
+    "total_usd": 10.0,
+    "max_output_tokens": 32000,
+    "max_answer_attempts": 3
+  },
+  "default_model": "anthropic/claude-opus-5.5",
+  "writer_model": "deepseek/deepseek-v4.1-flash-1017",
+  "thinking": "medium",
+  "models": {
+    "anthropic/claude-opus-5.5": {
+      "name": "Claude Opus 5.5",
+      "dataset": false,
+      "hosts": [
+        "anthropic"
+      ],
+      "terms": "https://www.anthropic.com/legal/commercial-terms",
+      "terms_note": "Section D.4 forbids using the service to train competing AI models. Checked 2026-12-30.",
+      "context": 1000000,
+      "max_output_tokens": 12000,
+      "max_price_per_million": {
+        "input": 5.0,
+        "output": 20.0,
+        "cache_read": 0.2
+      }
+    },
+    "openai/gpt-6.3-astra": {
+      "name": "GPT-6.3 Astra",
+      "dataset": false,
+      "hosts": [
+        "openai"
+      ],
+      "terms": "https://openai.com/policies/services-agreement/",
+      "terms_note": "Forbids using output to develop AI models that compete with OpenAI. Prices double above 272,000 tokens, so the context stops there. Checked 2026-12-30.",
+      "context": 272000,
+      "max_output_tokens": 8000,
+      "max_price_per_million": {
+        "input": 10.0,
+        "output": 40.0,
+        "cache_read": 0.4
+      },
+      "direct": {
+        "id": "gpt-6.3-astra",
+        "input_price": 8.0
+      }
+    },
+    "openai/gpt-6.2-sol": {
+      "name": "GPT-6.2 Sol",
+      "dataset": false,
+      "hosts": [
+        "openai"
+      ],
+      "terms": "https://openai.com/policies/services-agreement/",
+      "terms_note": "Forbids using output to develop AI models that compete with OpenAI. Prices double above 272,000 tokens, so the context stops there. Checked 2026-12-30.",
+      "context": 272000,
+      "max_price_per_million": {
+        "input": 2.5,
+        "output": 10.0,
+        "cache_read": 0.1
+      },
+      "direct": {
+        "id": "gpt-6.2-sol",
+        "input_price": 2.0
+      }
+    },
+    "openai/gpt-6-luna": {
+      "name": "GPT-6 Luna",
+      "dataset": false,
+      "hosts": [
+        "openai"
+      ],
+      "terms": "https://openai.com/policies/services-agreement/",
+      "terms_note": "Forbids using output to develop AI models that compete with OpenAI. Prices double above 272,000 tokens, so the context stops there. Checked 2026-12-30.",
+      "context": 272000,
+      "max_price_per_million": {
+        "input": 0.125,
+        "output": 0.5,
+        "cache_read": 0.01
+      },
+      "direct": {
+        "id": "gpt-6-luna",
+        "input_price": 0.1
+      }
+    },
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "name": "DeepSeek V4.1 Flash 1017 (teacher)",
+      "dataset": true,
+      "hosts": [
+        "hyperbolic/fp8"
+      ],
+      "terms": "https://hyperbolic.ai/terms",
+      "terms_note": "DeepSeek no longer hosts this version. The model's MIT licence allows training on its output, and Hyperbolic claims no ownership of outputs. Checked 2026-12-30.",
+      "context": 1048576,
+      "max_price_per_million": {
+        "input": 0.1,
+        "output": 0.4,
+        "cache_read": 0.002
+      }
+    },
+    "deepseek/deepseek-v4.1-flash-1214": {
+      "name": "DeepSeek V4.1 Flash 1214",
+      "dataset": true,
+      "hosts": [
+        "deepseek"
+      ],
+      "terms": "https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html",
+      "terms_note": "Section 4.2 allows training other models (distillation). Applies to DeepSeek's own endpoint only.",
+      "context": 1048576,
+      "max_price_per_million": {
+        "input": 0.3,
+        "output": 1.2,
+        "cache_read": 0.006
+      }
+    },
+    "deepseek/deepseek-v4-pro-0813": {
+      "name": "DeepSeek V4 Pro",
+      "dataset": true,
+      "hosts": [
+        "deepseek"
+      ],
+      "terms": "https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html",
+      "terms_note": "Section 4.2 allows training other models (distillation). Applies to DeepSeek's own endpoint only.",
+      "context": 1048576,
+      "max_price_per_million": {
+        "input": 1.32,
+        "output": 3.96,
+        "cache_read": 0.044
+      }
+    },
+    "z-ai/glm-5.3-flash": {
+      "name": "GLM 5.3 Flash",
+      "dataset": true,
+      "hosts": [
+        "hyperbolic/zdr/bf16"
+      ],
+      "terms": "https://hyperbolic.ai/terms",
+      "terms_note": "Run on Hyperbolic, not on Z.ai, whose terms prohibit it. The model's MIT licence allows training on its output. Checked 2026-12-30.",
+      "context": 1048576,
+      "max_price_per_million": {
+        "input": 0.15,
+        "output": 0.5,
+        "cache_read": 0.03
+      }
+    },
+    "qwen/qwen4-max": {
+      "name": "Qwen4 Max",
+      "dataset": false,
+      "hosts": [
+        "alibaba"
+      ],
+      "terms": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service-v-3-8-0",
+      "terms_note": "Alibaba Cloud restricts using outputs to train competing products.",
+      "context": 1000000,
+      "max_price_per_million": {
+        "input": 1.425,
+        "output": 4.275,
+        "cache_read": 0.0713
+      }
+    },
+    "qwen/qwen3.8-flash": {
+      "name": "Qwen3.8 Flash",
+      "dataset": false,
+      "hosts": [
+        "alibaba"
+      ],
+      "terms": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service-v-3-8-0",
+      "terms_note": "Alibaba Cloud restricts using outputs to train competing products.",
+      "context": 1000000,
+      "max_price_per_million": {
+        "input": 0.15,
+        "output": 0.47,
+        "cache_read": 0.016
+      }
+    },
+    "z-ai/glm-5.4": {
+      "name": "GLM 5.4",
+      "dataset": false,
+      "hosts": [
+        "z-ai"
+      ],
+      "terms": "https://docs.z.ai/legal-agreement/terms-of-use",
+      "terms_note": "Z.ai prohibits using outputs to train external models.",
+      "context": 1048576,
+      "max_price_per_million": {
+        "input": 1.4,
+        "output": 4.4,
+        "cache_read": 0.26
+      }
+    },
+    "moonshotai/kimi-k3.1-pro": {
+      "name": "Kimi K3.1 Pro",
+      "dataset": false,
+      "hosts": [
+        "moonshotai/mxfp4"
+      ],
+      "terms": "https://platform.kimi.ai/docs/agreement/modeluse",
+      "terms_note": "Moonshot AI prohibits developing competing models without authorization.",
+      "context": 1048576,
+      "max_price_per_million": {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.2
+      }
+    },
+    "moonshotai/kimi-k3.2-flash": {
+      "name": "Kimi K3.2 Flash",
+      "dataset": false,
+      "hosts": [
+        "moonshotai"
+      ],
+      "terms": "https://platform.kimi.ai/docs/agreement/modeluse",
+      "terms_note": "Moonshot AI prohibits developing competing models without authorization.",
+      "context": 1048576,
+      "max_price_per_million": {
+        "input": 0.3,
+        "output": 1.2,
+        "cache_read": 0.006
+      }
+    }
+  }
+}

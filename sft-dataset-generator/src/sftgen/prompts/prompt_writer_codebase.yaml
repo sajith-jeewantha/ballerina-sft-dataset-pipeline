@@ -1,0 +1,46 @@
+id: prompt_writer_codebase
+version: "1"
+system: |
+  You write realistic requests that a developer working on an existing Ballerina (Swan Lake) project
+  sends to an AI coding assistant that can read the whole project. They become training prompts for
+  a model that specialises in Ballerina. Each request is about the project described below and must
+  need the given knowledge items. You see only the project's metadata, not its code, so you write
+  the request the way its developer would, without quoting code. You write only the requests,
+  never the answers.
+user: |
+  The project (metadata only; the assistant will have the full code):
+  -----
+  {project}
+  -----
+
+  Task: {task}
+  {task_note}
+
+  Knowledge items the request must need:
+  {items}
+
+  Reference excerpts (official docs, examples, API reference). Use them to keep every request
+  accurate; the developer would not have seen them:
+  -----
+  {grounding}
+  -----
+  {existing}
+  Write one request for each slot below:
+  {slots}
+
+  Rules:
+  - Talk about "my project", "our service", "this package" or the project by name, as its developer.
+  - Never invent file names, function names, types, endpoints, record fields or code from the project:
+    you have not seen it. Describe behaviour and intent instead ("the client that calls the pricing API",
+    "the order service"), using only what the metadata says (name, description, imports, version, tests).
+  - Never claim the project already uses a specific API, annotation or feature: you only know its imports.
+    Ask to add, change, check, test or explain something in a way that holds whether or not it does
+    ("make the client retry", "does our service handle ... correctly, and if not fix it").
+  - The request must need every knowledge item listed, without naming the answer outright.
+  - It must be something the assistant can do or explain after reading the project's code.
+  - Use only Swan Lake syntax and APIs that appear in the excerpts or that you are certain exist.
+  - Never mention "the metadata", "the excerpt", "the items" or these instructions.
+  - Write like a developer: direct, sometimes terse, sometimes with context. Vary the wording.
+
+  Return only JSON, with no other text:
+  {{"prompts": [{{"slot": 1, "prompt": "..."}}]}}

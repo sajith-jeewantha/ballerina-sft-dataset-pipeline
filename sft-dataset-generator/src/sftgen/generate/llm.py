@@ -29,7 +29,6 @@ from balpipe_common.ids import sha256_text
 
 T = TypeVar("T", bound=BaseModel)
 JSON_RE = re.compile(r"\{.*\}|\[.*\]", re.DOTALL)
-FENCE_RE = re.compile(r"```[\w+#-]*\n(.*?)```", re.DOTALL)
 
 
 class LLMError(RuntimeError):
@@ -43,6 +42,7 @@ class Usage:
     completion_tokens: int | None = None
     cost_usd: float | None = None
     cached: bool = False
+    provider: str | None = None  # the host that served the call (OpenRouter `provider`), for licence audits
 
 
 # --------------------------------------------------------------------------- #
@@ -123,17 +123,27 @@ class LLMClient:
         return None
 
     async def chat(self, model: str, prompt: Prompt, *, temperature: float, max_tokens: int,
-                   **fmt: Any) -> tuple[str, Usage]:
+                   sample: int | None = None, **fmt: Any) -> tuple[str, Usage]:
+        """`sample`: the index of one of several answers to the same prompt (pass@k). It is part of the
+        cache key and sent as the `seed`, so each sample is a separate call."""
         messages = prompt.messages(**fmt)
         params: dict[str, Any] = {"temperature": temperature, "max_tokens": max_tokens}
-        extra = self.settings.generate.extra_body
+        if sample is not None:
+            params["seed"] = sample
+        extra = dict(self.settings.generate.extra_body)
+        routing = self.settings.generate.provider_for(model)
+        if routing:  # e.g. DeepSeek models only from DeepSeek's own endpoint (its terms allow distillation)
+            extra["provider"] = routing
+        # The routing is part of the cache key, so a pinned call never reuses a response that
+        # an unpinned call may have got from another host.
         key = sha256_text(json.dumps({"model": model, "messages": messages, "params": params,
                                       "extra": {k: v for k, v in extra.items() if k != "usage"}}, sort_keys=True))
         cache = self._cache_path(key)
         if cache.is_file():
             data = json.loads(cache.read_text(encoding="utf-8"))
             u = data.get("usage") or {}
-            return data["text"], Usage(model, u.get("prompt_tokens"), u.get("completion_tokens"), 0.0, cached=True)
+            return data["text"], Usage(model, u.get("prompt_tokens"), u.get("completion_tokens"), 0.0, cached=True,
+                                       provider=data.get("provider"))
 
         async with self.sem:
             await self.rate.wait()
@@ -144,12 +154,15 @@ class LLMClient:
         text = (choice.message.content or "").strip() if choice else ""
         if not text:
             raise LLMError(f"empty response from {model} (finish_reason={getattr(choice, 'finish_reason', None)})")
-        usage = Usage(model)
+        served_by = (getattr(resp, "model_extra", None) or {}).get("provider")
+        usage = Usage(model, provider=served_by)
         if resp.usage:
-            usage = Usage(model, resp.usage.prompt_tokens, resp.usage.completion_tokens, self._cost(model, resp.usage))
+            usage = Usage(model, resp.usage.prompt_tokens, resp.usage.completion_tokens, self._cost(model, resp.usage),
+                          provider=served_by)
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"text": text, "usage": {"prompt_tokens": usage.prompt_tokens,
-                                                             "completion_tokens": usage.completion_tokens}}),
+        cache.write_text(json.dumps({"text": text, "provider": served_by,
+                                     "usage": {"prompt_tokens": usage.prompt_tokens,
+                                               "completion_tokens": usage.completion_tokens}}),
                          encoding="utf-8")
         return text, usage
 
@@ -171,8 +184,3 @@ def parse_json(text: str, schema: type[T]) -> T:
         except (json.JSONDecodeError, ValidationError) as exc:
             last = exc
     raise LLMError(f"could not parse {schema.__name__} from model output: {last}")
-
-
-def first_fence(text: str) -> str | None:
-    m = FENCE_RE.search(text)
-    return m.group(1).strip("\n") if m else None

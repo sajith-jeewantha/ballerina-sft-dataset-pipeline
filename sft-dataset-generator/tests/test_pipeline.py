@@ -122,6 +122,20 @@ def test_answers_cite_source_and_record_failures(settings: Settings, db: Databas
         assert a["answer"].rstrip().endswith(f"Source: {a['source_url']}")
 
 
+def test_answers_respect_limit_generating(settings: Settings, db: Database) -> None:
+    _page(db, "https://ballerina.io/learn/by-example/hello/", "bbe", BBE_MD)
+    _process(settings, db)
+    _questions(settings.model_copy(update={"limit_generating": 3}), db, FakeClient())
+    s = settings.model_copy(update={"limit_generating": 2})
+    with db.run("generate-answers", s.limits()) as run:
+        stats = asyncio.run(answers._answer_all(s, db, run, FakeClient()))  # noqa: SLF001
+    assert stats == {"questions_pending": 3, "answered": 2, "failed": 0}
+    assert db.scalar("SELECT COUNT(*) FROM questions WHERE status = 'pending'") == 1   # left for the next run
+    with db.run("generate-answers", s.limits()) as run:
+        stats = asyncio.run(answers._answer_all(s, db, run, FakeClient()))  # noqa: SLF001
+    assert stats == {"questions_pending": 1, "answered": 1, "failed": 0}
+
+
 def test_export_skips_invalid_and_report_renders(settings: Settings, db: Database) -> None:
     _page(db, "https://ballerina.io/learn/by-example/hello/", "bbe", BBE_MD)
     _process(settings, db)
@@ -132,7 +146,7 @@ def test_export_skips_invalid_and_report_renders(settings: Settings, db: Databas
     with db.run("export", settings.limits()) as run:
         stats = export(settings, db, run)
     lines = (settings.repo_root / "data" / "dataset.jsonl").read_text(encoding="utf-8").splitlines()
-    assert stats == {"rows_exported": 1, "invalid_skipped": 1} and len(lines) == 1
+    assert stats == {"rows_exported": 1, "invalid_skipped": 1, "eval_overlap_dropped": 0} and len(lines) == 1
     assert set(json.loads(lines[0])) == {"question", "answer", "source_url", "category", "difficulty"}
 
     db.insert("pages", {"source": "learn", "url": "https://ballerina.io/learn/broken/", "status": "failed",
@@ -164,9 +178,10 @@ def test_export_sft_messages_split_and_source_stripped(settings: Settings, db: D
         _page(db, f"https://ballerina.io/learn/by-example/p{i}/", "bbe",
               BBE_MD.replace("Hello", f"Hello {i}") + f"\n\nUnique sentence {i}.\n")
     _process(settings, db)
-    _questions(settings.model_copy(update={"limit_generating": 12}), db, FakeClient())
-    with db.run("generate-answers", settings.limits()) as run:
-        asyncio.run(answers._answer_all(settings, db, run, FakeClient()))  # noqa: SLF001
+    s12 = settings.model_copy(update={"limit_generating": 12})
+    _questions(s12, db, FakeClient())
+    with db.run("generate-answers", s12.limits()) as run:
+        asyncio.run(answers._answer_all(s12, db, run, FakeClient()))  # noqa: SLF001
     db.execute("UPDATE answers SET status = 'invalid' WHERE id = (SELECT MIN(id) FROM answers)")
     s = settings.model_copy(update={"sft": settings.sft.model_copy(update={"eval_fraction": 0.5})})
     with db.run("export-sft", s.limits()) as run:
@@ -192,3 +207,40 @@ def test_sft_helpers() -> None:
     assert strip_source("No citation") == "No citation"
     assert [m["role"] for m in to_messages("q", "a", "")] == ["user", "assistant"]
     assert split_for("https://a/", 0.0) == "train" and split_for("https://a/", 0.999999) == "eval"
+
+
+def test_cli_pushes_outputs_and_restores_db_with_storage_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                           capsys: pytest.CaptureFixture[str]) -> None:
+    """`STORAGE_BUCKET=false` then `true`: the bucket gets the same layout as the local folder."""
+    from sftgen.cli import main
+
+    root = tmp_path / "repo"
+    (root / "config").mkdir(parents=True)
+    (root / "config" / "pipeline.yaml").write_text("data_dir: data\n")
+    monkeypatch.setenv("BALPIPE_ROOT", str(root))
+    monkeypatch.setenv("STORAGE_PROVIDER", "local")
+    monkeypatch.setenv("BUCKET_NAME", str(tmp_path / "bucket"))
+
+    monkeypatch.setenv("STORAGE_BUCKET", "false")
+    assert main(["report"]) == 0
+    assert "local only" in capsys.readouterr().out
+    assert not (tmp_path / "bucket").exists()
+
+    monkeypatch.setenv("STORAGE_BUCKET", "true")
+    assert main(["report"]) == 0
+    assert "Storage    synced to file://" in capsys.readouterr().out
+    local = sorted(p.relative_to(root / "data").as_posix() for p in (root / "data").rglob("*")
+                   if p.is_file() and not p.relative_to(root / "data").as_posix().startswith(".storage/"))
+    assert sum(f.startswith("reports/history/") and f.endswith(".js") for f in local) == 2     # one per command
+    bucket = tmp_path / "bucket"
+    files = sorted(p.relative_to(bucket).as_posix() for p in bucket.rglob("*") if p.is_file())
+    assert [f for f in files if not f.startswith("db/")] == [f for f in local if not f.startswith("pipeline.db")]
+    assert "db/LATEST" in files
+
+    (root / "data" / "pipeline.db").unlink()  # a fresh machine: the database comes back from the bucket
+    for extra in ("pipeline.db-wal", "pipeline.db-shm"):
+        (root / "data" / extra).unlink(missing_ok=True)
+    assert main(["report"]) == 0
+    assert "restored the database from file://" in capsys.readouterr().out
+    assert main(["storage", "status"]) == 0
+    assert "changed since push: 0" in capsys.readouterr().out

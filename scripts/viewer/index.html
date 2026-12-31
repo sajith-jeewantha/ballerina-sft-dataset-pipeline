@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ballerina SFT viewer</title>
+  <style>
+    :root {
+      --bg: #fff;
+      --fg: #1f2328;
+      --muted: #656d76;
+      --line: #d0d7de;
+      --panel: #f6f8fa;
+      --accent: #0969da;
+      --code: #f6f8fa;
+      --sel: #ddf4ff;
+      --ok: #1a7f37;
+      --warn: #9a6700;
+      --bad: #cf222e;
+      --kw: #cf222e;
+      --ty: #8250df;
+      --str: #0a3069;
+      --com: #6e7781;
+      --num: #0550ae;
+      --ann: #953800
+    }
+
+    @media (prefers-color-scheme:dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8d96a0;
+        --line: #30363d;
+        --panel: #161b22;
+        --accent: #4493f8;
+        --code: #161b22;
+        --sel: #1f2d3d;
+        --ok: #3fb950;
+        --warn: #d29922;
+        --bad: #f85149;
+        --kw: #ff7b72;
+        --ty: #d2a8ff;
+        --str: #a5d6ff;
+        --com: #8b949e;
+        --num: #79c0ff;
+        --ann: #ffa657
+      }
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif
+    }
+
+    header {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel)
+    }
+
+    header h1 {
+      font-size: 15px;
+      margin: 0 6px 0 0;
+      white-space: nowrap
+    }
+
+    select,
+    input,
+    button {
+      font: inherit;
+      font-size: 13px;
+      color: inherit;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 4px 8px
+    }
+
+    button {
+      cursor: pointer
+    }
+
+    button:disabled {
+      opacity: .4;
+      cursor: default
+    }
+
+    #file {
+      max-width: 340px
+    }
+
+    #search {
+      min-width: 200px;
+      flex: 1
+    }
+
+    #filters {
+      display: contents
+    }
+
+    #count {
+      color: var(--muted);
+      white-space: nowrap;
+      font-size: 13px
+    }
+
+    .wrap {
+      flex: 1;
+      display: flex;
+      min-height: 0
+    }
+
+    aside {
+      width: 340px;
+      flex: none;
+      border-right: 1px solid var(--line);
+      overflow: auto
+    }
+
+    .item {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line);
+      cursor: pointer
+    }
+
+    .item:hover {
+      background: var(--panel)
+    }
+
+    .item.on {
+      background: var(--sel)
+    }
+
+    .item .top {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted)
+    }
+
+    .item .top .iid {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--fg)
+    }
+
+    .item .txt {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-top: 2px;
+      font-size: 13px
+    }
+
+    main {
+      flex: 1;
+      overflow: auto;
+      padding: 16px 24px 64px
+    }
+
+    .nav {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap
+    }
+
+    .nav .id {
+      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace
+    }
+
+    .nav .pos {
+      color: var(--muted);
+      font-size: 13px
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px
+    }
+
+    .tag {
+      font-size: 12px;
+      padding: 1px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      white-space: nowrap
+    }
+
+    .tag b {
+      color: var(--fg);
+      font-weight: 600
+    }
+
+    .st-build_ok {
+      color: var(--ok);
+      border-color: var(--ok)
+    }
+
+    .st-no_code {
+      color: var(--accent);
+      border-color: var(--accent)
+    }
+
+    .st-baseline_broken,
+    .st-draft {
+      color: var(--warn);
+      border-color: var(--warn)
+    }
+
+    .st-build_failed {
+      color: var(--bad);
+      border-color: var(--bad)
+    }
+
+    details.more {
+      margin-bottom: 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 12px;
+      background: var(--panel);
+      max-width: 980px
+    }
+
+    details.more summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 13px
+    }
+
+    details.more dl {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 6px 14px;
+      margin: 10px 0 4px;
+      font-size: 13px
+    }
+
+    details.more dt {
+      color: var(--muted)
+    }
+
+    details.more dd {
+      margin: 0;
+      word-break: break-word
+    }
+
+    details.more pre {
+      white-space: pre-wrap;
+      margin: 4px 0 0
+    }
+
+    .msg {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      margin-bottom: 16px;
+      max-width: 980px;
+      overflow: hidden
+    }
+
+    .msg .role {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+      padding: 6px 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      background: var(--panel)
+    }
+
+    .msg .role span:last-child {
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: 0
+    }
+
+    .md {
+      padding: 2px 16px
+    }
+
+    .md pre {
+      background: var(--code);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px 12px;
+      overflow: auto;
+      position: relative
+    }
+
+    .msg.user .md {
+      background: var(--panel)
+    }
+
+    .msg.user .md pre {
+      background: var(--bg)
+    }
+
+    .md code {
+      font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace
+    }
+
+    .md :not(pre)>code {
+      background: var(--code);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 0 4px
+    }
+
+    .md table {
+      border-collapse: collapse;
+      margin: 8px 0;
+      display: block;
+      overflow: auto
+    }
+
+    .md th,
+    .md td {
+      border: 1px solid var(--line);
+      padding: 4px 8px;
+      text-align: left;
+      vertical-align: top
+    }
+
+    .md blockquote {
+      margin: 8px 0;
+      padding: 0 12px;
+      border-left: 3px solid var(--line);
+      color: var(--muted)
+    }
+
+    .md h1,
+    .md h2,
+    .md h3,
+    .md h4,
+    .md h5,
+    .md h6 {
+      margin: 18px 0 8px;
+      line-height: 1.3
+    }
+
+    .md h1 {
+      font-size: 20px
+    }
+
+    .md h2 {
+      font-size: 18px
+    }
+
+    .md h3 {
+      font-size: 16px
+    }
+
+    .md h4,
+    .md h5,
+    .md h6 {
+      font-size: 14px
+    }
+
+    .md a,
+    dd a {
+      color: var(--accent)
+    }
+
+    .md li+li {
+      margin-top: 2px
+    }
+
+    .copy {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      font-size: 11px;
+      padding: 0 6px;
+      opacity: .55
+    }
+
+    .copy:hover {
+      opacity: 1
+    }
+
+    .lang {
+      position: absolute;
+      top: 7px;
+      right: 58px;
+      font-size: 11px;
+      color: var(--muted)
+    }
+
+    .k {
+      color: var(--kw)
+    }
+
+    .t {
+      color: var(--ty)
+    }
+
+    .s {
+      color: var(--str)
+    }
+
+    .c {
+      color: var(--com);
+      font-style: italic
+    }
+
+    .n {
+      color: var(--num)
+    }
+
+    .a {
+      color: var(--ann)
+    }
+
+    .empty {
+      color: var(--muted);
+      padding: 40px;
+      text-align: center
+    }
+
+    kbd {
+      font: 11px ui-monospace, monospace;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 0 4px
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>Ballerina SFT viewer</h1>
+    <select id="file" title="File under data/"></select>
+    <input id="search" type="search" placeholder="Search id, prompt, answer…  (press /)">
+    <span id="filters"></span>
+    <span id="count"></span>
+  </header>
+  <div class="wrap">
+    <aside id="list"></aside>
+    <main id="view">
+      <div class="empty">Loading…</div>
+    </main>
+  </div>
+  <script>
+    "use strict";
+    const $ = s => document.querySelector(s);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const link = (u, t) => /^https?:\/\//.test(u || "") ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>` : esc(t);
+
+    // ---------- data ----------
+    const FIELDS = ["node", "kind", "task_type", "difficulty", "context_mode", "status"];
+    const statusOf = r => (r.verification && r.verification.status) || r.status || "";
+    const val = (r, f) => f === "status" ? statusOf(r) : (r[f] ?? "");
+    const promptOf = r => r.messages ? ((r.messages.find(m => m.role === "user") || {}).content || "") : (r.prompt || "");
+    const answerOf = r => r.messages ? r.messages.filter(m => m.role !== "user").map(m => m.content).join("\n") : "";
+    let rows = [], shown = [], cur = -1, file = "";
+
+    async function init() {
+      const files = await (await fetch("api/files")).json();
+      const sel = $("#file");
+      sel.innerHTML = files.map(f => `<option value="${esc(f.path)}">${esc(f.path)} (${f.rows})</option>`).join("");
+      const h = new URLSearchParams(location.hash.slice(1));
+      const first = files.find(f => f.path === h.get("file")) || files.find(f => f.path.startsWith("hf/ballerina-sft/data/")) || files[0];
+      if (!first) { $("#view").innerHTML = '<div class="empty">No prompt or answer files found under data/.</div>'; return; }
+      sel.value = first.path;
+      sel.onchange = () => load(sel.value);
+      await load(first.path, h.get("id"));
+    }
+
+    async function load(path, id) {
+      file = path;
+      $("#view").innerHTML = '<div class="empty">Loading…</div>';
+      const text = await (await fetch("api/file?path=" + encodeURIComponent(path))).text();
+      rows = [];
+      for (const line of text.split("\n")) { if (line.trim()) try { rows.push(JSON.parse(line)); } catch (e) { } }
+      rows.forEach((r, i) => { r.id = r.id ?? String(i + 1); r._s = (r.id + "\n" + promptOf(r) + "\n" + answerOf(r)).toLowerCase(); });
+      buildFilters();
+      apply(id);
+    }
+
+    function buildFilters() {
+      const box = $("#filters");
+      box.innerHTML = "";
+      for (const f of FIELDS) {
+        const c = {};
+        rows.forEach(r => { const v = val(r, f); if (v !== "") c[v] = (c[v] || 0) + 1; });
+        const keys = Object.keys(c);
+        if (keys.length < 2) continue;
+        const s = document.createElement("select");
+        s.dataset.f = f;
+        s.innerHTML = `<option value="">${f}: all</option>` + keys.sort((a, b) => c[b] - c[a]).map(k => `<option value="${esc(k)}">${esc(k)} (${c[k]})</option>`).join("");
+        s.onchange = () => apply();
+        box.appendChild(s);
+      }
+    }
+
+    function apply(keepId) {
+      const words = $("#search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const fs = [...document.querySelectorAll("#filters select")].filter(s => s.value).map(s => [s.dataset.f, s.value]);
+      const prev = keepId || (shown[cur] && shown[cur].id);
+      shown = rows.filter(r => fs.every(([f, v]) => String(val(r, f)) === v) && words.every(w => r._s.includes(w)));
+      $("#count").textContent = `${shown.length} / ${rows.length}`;
+      $("#list").innerHTML = shown.map((r, i) => {
+        const st = statusOf(r);
+        return `<div class="item" data-i="${i}"><div class="top"><span class="iid">${esc(r.id)}</span>` +
+          (st ? `<span class="tag st-${esc(st)}">${esc(st)}</span>` : "") + `<span>${esc(r.task_type || "")}</span></div>` +
+          `<div class="txt">${esc(promptOf(r).slice(0, 240))}</div></div>`;
+      }).join("") || '<div class="empty">No matches</div>';
+      const i = shown.findIndex(r => r.id === prev);
+      go(i < 0 ? 0 : i);
+    }
+
+    function go(i) {
+      if (!shown.length) { cur = -1; $("#view").innerHTML = '<div class="empty">No matches</div>'; setHash(); return; }
+      cur = Math.max(0, Math.min(i, shown.length - 1));
+      document.querySelectorAll("#list .item.on").forEach(e => e.classList.remove("on"));
+      const it = $(`#list .item[data-i="${cur}"]`);
+      if (it) { it.classList.add("on"); it.scrollIntoView({ block: "nearest" }); }
+      render(shown[cur]);
+      setHash();
+      $("#view").scrollTop = 0;
+    }
+
+    function setHash() {
+      const p = new URLSearchParams({ file });
+      if (shown[cur]) p.set("id", shown[cur].id);
+      history.replaceState(null, "", "#" + p);
+    }
+
+    function render(r) {
+      const st = statusOf(r);
+      const tags = [["node", r.node], ["kind", r.kind], ["task", r.task_type], ["difficulty", r.difficulty], ["context", r.context_mode]]
+        .filter(x => x[1]).map(([k, v]) => `<span class="tag">${k} <b>${esc(v)}</b></span>`).join("") +
+        (st ? `<span class="tag st-${esc(st)}">${esc(st)}</span>` : "");
+      const dl = [];
+      const add = (k, v) => { if (v) dl.push(`<dt>${esc(k)}</dt><dd>${v}</dd>`); };
+      const codes = xs => (xs || []).map(x => `<code>${esc(x)}</code>`).join(" ");
+      add("covers", codes(r.covers));
+      if (r.edge) add("edge", `<code>${esc(r.edge.source)}</code> ${esc(r.edge.rel)} <code>${esc(r.edge.target)}</code>`);
+      const c = r.codebase || r.context;
+      if (c && c.repo) add("codebase", `${link(c.url, c.repo)} · <code>${esc(c.path)}</code> @ <code>${esc(String(c.ref || "").slice(0, 12))}</code>` +
+        ` · ${esc(c.task || "")} · ${esc(c.licence || "")} · bal ${esc(c.ballerina_version || "?")}`);
+      add("context files", (r.context_files || []).map(x => `<code>${esc(x)}</code>`).join("<br>"));
+      if (r.verification) {
+        const v = r.verification;
+        add("verification", `${esc(v.status)} · bal ${esc(v.bal_version)} · fresh answers ${esc(v.fresh_answers)}` + (v.error ? `<pre>${esc(v.error)}</pre>` : ""));
+      }
+      if (r.teacher) add("teacher", esc(Object.values(r.teacher).join(" · ")));
+      add("checklist", (r.checklist || []).map(x => `<code>${esc(x.id)}</code> ${esc(x.text)}`).join("<br>"));
+      add("grounding", (r.grounding_urls || []).map(u => link(u, u)).join("<br>"));
+      add("unit", r.unit && `<code>${esc(r.unit)}</code>`);
+      add("graph", esc(r.prompt_graph_version || r.graph_version || ""));
+      const msgs = r.messages || [{ role: "user", content: r.prompt || "" }];
+      $("#view").innerHTML =
+        `<div class="nav"><button id="prev" ${cur <= 0 ? "disabled" : ""}>← Prev</button>` +
+        `<button id="next" ${cur >= shown.length - 1 ? "disabled" : ""}>Next →</button>` +
+        `<span class="id">${esc(r.id)}</span><span class="pos">${cur + 1} of ${shown.length} · <kbd>j</kbd> <kbd>k</kbd> to move</span></div>` +
+        `<div class="meta">${tags}</div>` +
+        (dl.length ? `<details class="more"><summary>Details</summary><dl>${dl.join("")}</dl></details>` : "") +
+        msgs.map(m => `<div class="msg ${esc(m.role)}"><div class="role"><span>${esc(m.role)}</span><span>${(m.content || "").length.toLocaleString()} chars</span></div>` +
+          `<div class="md">${md(m.content || "")}</div></div>`).join("") +
+        (r.messages ? "" : '<div class="empty">Prompt only. This file has no answers.</div>');
+      $("#prev").onclick = () => go(cur - 1);
+      $("#next").onclick = () => go(cur + 1);
+    }
+
+    // ---------- markdown (small, offline) ----------
+    function inline(s) {
+      const codes = [];
+      s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+      s = esc(s)
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?![\w*])/g, "$1<em>$2</em>");
+      return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${esc(codes[i])}</code>`);
+    }
+
+    const LIST = /^\s*([-*+]|\d+[.)])\s+/;
+    function md(src) {
+      const L = src.replace(/\r/g, "").split("\n"), out = [];
+      let i = 0, para = [];
+      const flush = () => { if (para.length) { out.push("<p>" + inline(para.join(" ")) + "</p>"); para = []; } };
+      while (i < L.length) {
+        const l = L[i];
+        let m;
+        if ((m = l.match(/^(\s*)(`{3,}|~{3,})\s*([\w+#.-]*)/))) {
+          flush();
+          const ind = m[1].length, close = new RegExp("^\\s*" + (m[2][0] === "`" ? "`" : "~") + "{" + m[2].length + ",}\\s*$"), body = [];
+          for (i++; i < L.length && !close.test(L[i]); i++) body.push(ind ? L[i].replace(new RegExp("^ {0," + ind + "}"), "") : L[i]);
+          i++;
+          out.push(codeBlock(body.join("\n"), m[3].toLowerCase()));
+          continue;
+        }
+        if (!l.trim()) { flush(); i++; continue; }
+        if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue; }
+        if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); out.push("<hr>"); i++; continue; }
+        if (/^\s*\|/.test(l) && i + 1 < L.length && /^\s*\|?\s*:?-{2,}/.test(L[i + 1])) {
+          flush();
+          const cells = x => x.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map(c => inline(c.trim().replace(/\\\|/g, "|")));
+          const head = cells(l), body = [];
+          for (i += 2; i < L.length && /^\s*\|/.test(L[i]); i++) body.push(cells(L[i]));
+          out.push("<table><thead><tr>" + head.map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>" +
+            body.map(r => "<tr>" + r.map(c => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody></table>");
+          continue;
+        }
+        if (/^\s*>/.test(l)) {
+          flush();
+          const q = [];
+          for (; i < L.length && /^\s*>/.test(L[i]); i++) q.push(L[i].replace(/^\s*>\s?/, ""));
+          out.push("<blockquote>" + md(q.join("\n")) + "</blockquote>");
+          continue;
+        }
+        if (LIST.test(l)) {
+          flush();
+          const blk = [];
+          let fence = false;
+          for (; i < L.length; i++) {
+            const x = L[i];
+            if (/^\s*(`{3,}|~{3,})/.test(x) && (fence || /^\s+/.test(x))) fence = !fence;
+            else if (!fence) {
+              if (!x.trim()) { if (i + 1 < L.length && (LIST.test(L[i + 1]) || /^\s{2,}\S/.test(L[i + 1]))) { blk.push(x); continue; } break; }
+              if (!LIST.test(x) && !/^\s{2,}/.test(x)) break;
+            }
+            blk.push(x);
+          }
+          out.push(list(blk));
+          continue;
+        }
+        para.push(l.trim());
+        i++;
+      }
+      flush();
+      return out.join("\n");
+    }
+
+    function list(blk) {
+      const base = blk[0].match(/^\s*/)[0].length, ord = /^\s*\d/.test(blk[0]), items = [];
+      let width = 2;
+      for (const l of blk) {
+        const m = l.match(/^(\s*)([-*+]|\d+[.)])(\s+)(.*)$/);
+        if (m && m[1].length <= base + 1) { items.push([m[4]]); width = m[1].length + m[2].length + m[3].length; }
+        else if (items.length) items[items.length - 1].push(l.replace(new RegExp("^ {0," + width + "}"), ""));
+      }
+      const start = ord ? parseInt(blk[0], 10) || 1 : 1, tag = ord ? "ol" : "ul";
+      return `<${tag}${ord && start !== 1 ? ` start="${start}"` : ""}>` + items.map(it => {
+        const h = md(it.join("\n"));
+        return "<li>" + h.replace(/^<p>([\s\S]*?)<\/p>/, "$1") + "</li>";
+      }).join("") + `</${tag}>`;
+    }
+
+    // ---------- highlighting ----------
+    function hl(s, re, cls) {
+      let o = "", last = 0, m;
+      re.lastIndex = 0;
+      while ((m = re.exec(s))) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        o += esc(s.slice(last, m.index));
+        const c = cls(m);
+        o += c ? `<span class="${c}">${esc(m[0])}</span>` : esc(m[0]);
+        last = re.lastIndex;
+      }
+      return o + esc(s.slice(last));
+    }
+    const BK = new Set(("import public private function returns return service resource remote isolated final const var if else foreach in while " +
+      "match check checkpanic type record object client listener new from where select let order by ascending descending do transaction " +
+      "transactional commit rollback retry panic trap is typeof configurable readonly distinct enum table key stream worker fork wait lock " +
+      "on fail break continue true false null self start join equals limit group collect outer annotation xmlns as external class init").split(" "));
+    const BT = new Set("int float decimal string boolean byte json xml anydata any never map future handle typedesc error".split(" "));
+    const BAL = /(\/\/[^\n]*|^\s*#[^\n]*)|("(?:[^"\\\n]|\\.)*")|(`[^`]*`)|(@[A-Za-z_][\w:]*)|\b(0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?[dDfF]?)\b|([A-Za-z_]\w*)/gm;
+    const STR = `("(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*')`;
+    const GEN = {
+      sql: new RegExp(`(--[^\\n]*)|${STR}|\\b(\\d+(?:\\.\\d+)?)\\b|\\b(SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|PRIMARY|KEY|NOT|NULL|DEFAULT|AND|OR|JOIN|LEFT|INNER|ON|ORDER|BY|GROUP|HAVING|LIMIT|OFFSET|AS|IN|ALTER|ADD|COLUMN|INDEX|UNIQUE|REFERENCES|FOREIGN|DROP|IF|EXISTS|BEGIN|COMMIT|ROLLBACK|RETURNING|CASCADE|PROCEDURE|CALL|VARCHAR|INT|INTEGER|BIGINT|DECIMAL|TEXT|TIMESTAMP|DATETIME|BOOLEAN|SERIAL|AUTO_INCREMENT|CONSTRAINT)\\b`, "gi"),
+      hash: new RegExp(`(#[^\\n]*)|${STR}|\\b(\\d+(?:\\.\\d+)?)\\b|\\b(true|false)\\b`, "g"),
+      json: new RegExp(`([^\\s\\S])|${STR}|(-?\\b\\d+(?:\\.\\d+)?)\\b|\\b(true|false|null)\\b`, "g"),
+    };
+    const GEN_LANG = { sql: "sql", toml: "hash", bash: "hash", sh: "hash", shell: "hash", zsh: "hash", yaml: "hash", yml: "hash", dockerfile: "hash", json: "json" };
+
+    function codeBlock(code, lang) {
+      let h;
+      if (lang === "ballerina" || lang === "bal")
+        h = hl(code, BAL, m => m[1] ? "c" : m[2] || m[3] ? "s" : m[4] ? "a" : m[5] ? "n" :
+          m[6] ? (BK.has(m[6]) ? "k" : BT.has(m[6]) || /^[A-Z]/.test(m[6]) ? "t" : "") : "");
+      else if (GEN_LANG[lang])
+        h = hl(code, GEN[GEN_LANG[lang]], m => m[1] ? "c" : m[2] ? "s" : m[3] ? "n" : m[4] ? "k" : "");
+      else h = esc(code);
+      return `<pre>${lang ? `<span class="lang">${esc(lang)}</span>` : ""}<button class="copy">copy</button><code>${h}</code></pre>`;
+    }
+
+    // ---------- events ----------
+    let t;
+    $("#search").addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => apply(), 150); });
+    $("#list").addEventListener("click", e => { const it = e.target.closest(".item"); if (it) go(+it.dataset.i); });
+    $("#view").addEventListener("click", e => {
+      const b = e.target.closest(".copy");
+      if (!b) return;
+      navigator.clipboard.writeText(b.parentElement.querySelector("code").textContent).then(() => {
+        b.textContent = "copied"; setTimeout(() => (b.textContent = "copy"), 1200);
+      });
+    });
+    document.addEventListener("keydown", e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+      if (e.key === "/" && !typing) { e.preventDefault(); $("#search").focus(); return; }
+      if (e.key === "Escape" && typing) { document.activeElement.blur(); return; }
+      if (typing) return;
+      if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); go(cur + 1); }
+      if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); go(cur - 1); }
+    });
+    init();
+  </script>
+</body>
+
+</html>

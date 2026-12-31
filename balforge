@@ -1,0 +1,3 @@
+#!/bin/sh
+# Starts Balforge, the dataset harness in harness/. See harness/README.md.
+exec node "$(dirname "$0")/harness/src/main.mjs" "$@"

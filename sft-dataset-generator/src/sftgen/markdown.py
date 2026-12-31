@@ -102,11 +102,6 @@ def relabel_fences(markdown: str) -> str:
     return "\n".join(lines)
 
 
-def fence_counts(markdown: str) -> tuple[int, int]:
-    fences = iter_fences(markdown)
-    return len(fences), sum(1 for f in fences if f.lang == "ballerina")
-
-
 # --------------------------------------------------------------------------- #
 # Front matter
 # --------------------------------------------------------------------------- #
@@ -190,7 +185,3 @@ def demote_headings(markdown: str, min_level: int = 2) -> str:
         if m and i not in in_fence:
             lines[i] = "#" * min(6, len(m.group(1)) + shift) + m.group(2)
     return "\n".join(lines)
-
-
-def plain_words(markdown: str) -> int:
-    return len(re.findall(r"\w+", markdown))

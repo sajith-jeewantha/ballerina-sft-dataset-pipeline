@@ -2,10 +2,13 @@
 # Any key can be overridden with an env var: BALPIPE__<SECTION>__<KEY>=value
 # (e.g. BALPIPE__GENERATE__CONCURRENCY=2).
 
-data_dir: data                       # data/pipeline.db, data/dataset.jsonl, data/cache/
+data_dir: data                       # all outputs live here (LOCAL_DATA_DIR in .env overrides it);
+                                     # output paths below are relative to it
 db_file: pipeline.db
 
 sources:
+  swan_lake: "2201.14.1"             # one pinned Swan Lake update; resolved pins live in lock_file
+  lock_file: config/sources.lock.json
   order: [bbe, spec, learn, central, github]   # scrape order; questions are taken round-robin in this order
   ballerina_io:
     sitemap: https://ballerina.io/sitemap.xml
@@ -21,7 +24,8 @@ sources:
     org: ballerina-platform
     bbe_repo: ballerina-distribution  # BBE explanation + code + output: examples/<name>/
     bbe_path: examples
-    module_repo_patterns: ["^module-ballerina-", "^module-ballerinax-"]
+    bbe_ref: "v{swan_lake}"          # ballerina-distribution release tag for the pinned update
+    module_repo_patterns: ["^module-ballerina-", "^module-ballerinax-","^ballerina-"]
     module_include: ["README.md", "ballerina/Module.md", "ballerina/Package.md", "ballerina/README.md", "ballerina/*.bal"]
     module_exclude: ["ballerina/tests/**", "**/test*.bal"]
     max_file_bytes: 300000
@@ -32,7 +36,7 @@ sources:
     include_api_docs: true           # also fetch /docs/<org>/<pkg>/<version> (function and type signatures)
 
 crawl:
-  user_agent: "BallerinaCorpusBot/2.1 (+https://github.com/sajith-jeewantha/ballerina-sft-dataset-pipeline)"
+  user_agent: "BallerinaCorpusBot/2.2 (+https://github.com/sajith-jeewantha/ballerina-sft-dataset-pipeline)"
   timeout_s: 60
   retries: 3
   respect_robots: true
@@ -52,6 +56,8 @@ generate:
   max_answer_tokens: 2048
   max_chunk_attempts: 3
   near_duplicate_threshold: 0.85     # word-set Jaccard similarity between questions
+  providers:                         # OpenRouter routing per model-id prefix (sent as `provider`)
+    "deepseek/": {order: [], allow_fallbacks: true, data_collection: deny}  # DeepSeek terms allow distillation
   # pricing:                         # optional fallback when the provider returns no cost (USD per 1M tokens)
   #   qwen/qwen3.8-flash: {input: 0.15, output: 0.47}
 
@@ -64,11 +70,11 @@ validate:
   prewarm_modules: [ballerina/io, ballerina/http, ballerina/log]
 
 export:
-  path: data/dataset.jsonl
+  path: dataset.jsonl
   include_invalid: false             # leave out answers whose code failed to compile
 
 sft:                                 # export-sft: chat-format files for fine-tuning
-  dir: data/sft                      # train.jsonl · eval.jsonl · metadata.jsonl
+  dir: sft                           # train.jsonl · eval.jsonl · metadata.jsonl
   eval_fraction: 0.05                # held-out share, split by source page
   strip_source_line: true            # drop the trailing "Source: <url>" line from answers
   # Repeated in every training row: use exactly the same text at inference. "" = no system message.
@@ -79,9 +85,169 @@ sft:                                 # export-sft: chat-format files for fine-tu
     real Ballerina syntax and APIs; if you are not sure something exists or how it behaves, say so
     instead of guessing.
 
+prompts:                             # plan-prompts / generate-prompts (item-driven prompts, M5)
+  set_name: pilot                    # outputs go to <data>/prompts/pilot/
+  nodes:                             # graph nodes in scope; [] = every active node. Pilot: the HTTP cluster
+    - lib.http
+    - topic.rest_api
+    - concept.services_listeners
+    - concept.resource_methods
+    - concept.client_objects
+    - lib.auth
+    - lib.jwt
+    - lib.oauth2
+    - lib.mime
+  budgets: {core: 10, important: 6, long_tail: 3}   # prompts per item, by the node's priority
+  # full run (dataset v1): set_name: v1, nodes: [], budgets: {core: 4, important: 2, long_tail: 1}
+  # (~6,800 prompts), and assemble.prompt_sets: [pilot, v1]
+  task_mix: {write_code: 0.35, use_api: 0.2, explain: 0.2, fix_code: 0.15, design: 0.1}
+  max_rounds: 3                      # writer calls per item: the first, plus gap-fill for rejected slots
+  min_score: 3                       # every review score (1-5) must reach this to accept a prompt
+  near_duplicate_threshold: 0.8      # word-set Jaccard between prompts in the set
+  max_grounding_tokens: 3500         # excerpts per item (item sources, Central symbols, FTS5 neighbours)
+  chunks_per_source: 2
+  fts_neighbours: 2
+  max_symbols: 6
+  # Multi-item kinds built from the graph (docs/prompt_generation.md). units = prompts per node /
+  # edge / topic, by the priority of the node it starts from; size = items a prompt covers.
+  kinds:
+    same_node:    {units: {core: 3, important: 2, long_tail: 1}, size: 3,
+                   tasks: {write_code: 0.5, use_api: 0.2, fix_code: 0.2, explain: 0.1}}
+    linked:       {units: {core: 2, important: 1, long_tail: 1}, size: 3, rels: [uses, implements],
+                   tasks: {write_code: 0.6, fix_code: 0.2, design: 0.2}}
+    prerequisite: {units: {core: 1, important: 1}, size: 2, rels: [requires],
+                   tasks: {write_code: 0.4, explain: 0.4, fix_code: 0.2}}
+    comparison:   {units: {core: 2, important: 1, long_tail: 1}, size: 2, rels: [alternative_to, related],
+                   tasks: {design: 0.7, explain: 0.3}}
+    scenario:     {units: {core: 4, important: 3, long_tail: 2}, size: 4,
+                   tasks: {write_code: 0.7, design: 0.3}}
+  # Codebase prompts: about a project in the codebase pool, written from its metadata. The answer
+  # harness fetches the code (repo@ref:path) later.
+  codebase:
+    enabled: true
+    pool: codebase/codebase_pool.jsonl
+    repos: codebase/codebase_repos.jsonl
+    per_entry: 1                     # prompts per eligible entry
+    max_entries: 150                 # pilot cap (spread by hash); 0 = every eligible entry
+    max_per_repo: 3
+    categories: [complete_current, complete_outdated]   # legacy / incomplete: not used (see the doc)
+    entry_kinds: [package, example, test_package]       # BBE are an eval suite; Central-only has no repo
+    allow_unknown_licence: false     # true: 3,671 eligible instead of 926 (full scope)
+    current_tasks: [extend, add_feature, add_tests, extend, explain]
+    outdated_tasks: [upgrade, explain, upgrade]
+
+answers:                             # answer-prompts (verified answers, M6)
+  max_attempts: 3                    # first answer + up to 2 repairs with the real bal errors / judge issues
+  temperature: 0.2
+  max_tokens: 4096
+  code_tasks: [write_code, fix_code] # answers to these must contain Ballerina code
+  judge_tasks: [explain, design]     # the judge checks these (and any answer without code)
+  judge_min_score: 3
+  run_tests: false                   # true = `bal test` the tests an answer contains: EXECUTES model-written
+                                     # code. Turn on only in a sandbox (container/VM); off = tests are compiled
+  max_feedback_errors: 8
+
+codebases:                           # codebases build / verify / attach (codebase pool, M7)
+  pool_size: 100                     # verified Swan Lake projects kept (plan: 50-150)
+  eval_fraction: 0.2                 # held out (by id hash) for M8's eval tasks; never in training prompts
+  groups: [guides, wso2, external, platform]   # preferred sources, in order
+  min_files: 2
+  max_files: 40
+  min_tokens: 800
+  max_tokens: 10000                  # the whole project must fit a prompt
+  max_per_repo: 3
+  kinds: [compile_error, unfinished_feature, version_drift, failing_test]
+  run_tests: false                   # failing_test states RUN the project's tests: sandbox only
+  build_timeout_s: 300
+  context_max_tokens: 14000          # code packed into a codebase prompt
+  max_candidates: 250                # candidates tried per run while filling the pool
+
+corpus:                              # corpus: the raw pretraining corpus (M9)
+  version: raw-v1                    # data/corpus/raw-v1/
+  part_tokens: 5000000               # approximate tokens per part-NNNN.jsonl.gz
+  generated_weight: 0.3              # sampling weight of generated code
+  min_tokens: 20
+  include_eval_codebases: false
+
+miner:                               # mine-fixes: before/after fixes from repo history (M9)
+  groups: [guides, platform, wso2]
+  max_commits: 400                   # recent non-merge commits scanned per repo
+  max_files: 3                       # .bal source files a fix may change
+  max_lines: 80                      # added + deleted lines
+  max_fixes_per_repo: 25
+  clone_timeout_s: 900
+
+assemble:                            # assemble: dataset v1 (M10)
+  version: v1                        # files go to <data>/datasets/v1/
+  prompt_sets: []                    # prompt sets to include; [] = prompts.set_name
+  include_questions: true            # chunk-grounded Q&A (invalid answers left out)
+  include_mined_fixes: false         # unverified before/after fixes as fix_code samples (opt in)
+  mined_fix_max_lines: 40
+  caps: {core: 14, important: 9, long_tail: 5}   # samples kept per graph item
+  max_per_page: 6                    # Q&A per page when no graph item is known
+  near_duplicate_threshold: 0.85     # MinHash similarity between prompts
+  eval_fraction: 0.03                # validation split, by codebase / page / prompt
+  split_salt: dataset-split          # don't change once a version is published
+  dpo: true                          # dpo/pairs.jsonl from repaired answers
+  cpt: true                          # copy the raw corpus into cpt/
+
+eval:                                # build-eval: held-out eval set and decontamination
+  version: v1                        # files go to <data>/eval/v1/
+  bbe_eval_fraction: 0.30            # BBE examples held out, decided by a hash of the example name
+  split_salt: bbe-split              # don't change once training data exists: it reshuffles the split
+  verify: true                       # bal run (output vs .out) / bal build each eval item
+  run_timeout_s: 120
+  workers: 2                         # parallel bal processes
+  near_duplicate_threshold: 0.8      # MinHash similarity that counts as a copy
+  containment: 0.5                   # share of an item's distinctive shingles that counts as a copy
+  min_shingles: 15                   # smaller items are matched exactly only
+  common_df: 10                      # shingles in this many BBE examples are boilerplate, not evidence
+  # --- eval set v2 and baselines (sftgen eval, M8) ---
+  # benchmarks: HumanEval (MIT, all 164) and MBPP (CC BY 4.0, test split 11-510); see BenchmarkSource
+  translate_attempts: 3              # teacher translation + repairs with the real bal errors
+  ecosystem_tasks_per_node: 2        # eval tasks the teacher writes per core graph node
+  models:                            # baselines; "teacher" = ANSWER_GEN_MODEL
+    base: qwen/qwen3.8-27b
+  samples: 5                         # answers per item per model (pass@k)
+  ks: [1, 5]
+  sample_temperature: 0.8
+  max_answer_tokens: 3000
+  run_tests: false                   # true = run benchmark tests and BBE programs: EXECUTES model code.
+                                     # Sandbox only. false = compile-only scores (mode "compile")
+
 report:
-  path: reports/report.html
+  path: reports/report.html          # the latest report
   samples: 5
+  keep_history: 0                    # every command also saves its report as data: reports/history/<date>_<time>_<command>.js
+                                     # (picker in report.html, compare.html). Max kept (oldest removed); 0 = all
+
+repos:                                # collect-repos (LIMIT_REPOS in .env caps clones per run)
+  register_file: docs/licence-register.csv
+  groups:                             # earlier groups win when the same file is in several repos
+    - name: platform
+      org: ballerina-platform
+      include: ["^module-ballerina-", "^module-ballerinax-", "^ballerina-"]
+      intended_use: "corpus; commit-mining"
+    - name: guides
+      org: ballerina-guides
+      intended_use: "codebase-pool; commit-mining"
+    - name: wso2
+      query: "org:wso2 language:Ballerina fork:false"
+      intended_use: "codebase-pool; corpus"
+    - name: external                  # Swan Lake era (GA 2022-02), most-starred first
+      query: "language:Ballerina fork:false archived:false pushed:>=2022-02-01 -org:ballerina-platform -org:ballerina-guides -org:wso2 -org:wso2-enterprise"
+      intended_use: "corpus; codebase-pool candidate"
+  sparse_patterns: ["*.bal", "Ballerina.toml", "*.out", "README.md", "Package.md", "Module.md",
+                    "/LICENSE*", "/LICENCE*", "/COPYING*"]
+  max_file_bytes: 300000              # larger files: recorded as too_large, text not stored
+  workers: 4                          # parallel clones
+  keep_snapshots: true                # data/repos/<owner>__<repo>@<sha12>.tar.gz
+  near_duplicate_threshold: 0.8       # MinHash similarity of .bal files
+
+storage:                              # used only when STORAGE_BUCKET=true (.env)
+  snapshot_db: true                  # upload db/pipeline-<time>.db.gz after each command
+  keep_db_snapshots: 20              # delete older snapshots from the bucket; 0 = keep all
+  exclude: ["cache/**", ".storage/**"]   # never uploaded
 
 logging:
   level: INFO

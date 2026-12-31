@@ -33,6 +33,7 @@ ENV/
 # --- Generated datasets & model artifacts ---
 *.jsonl
 !examples/*.jsonl
+!codebase/*.jsonl
 data/
 raw/
 processed/
@@ -71,3 +72,12 @@ Dependencies.toml
 .pytest_cache/
 httpcache/
 reports/
+
+idea/
+*.sample-json
+/sample-json
+
+# --- Harness ---
+node_modules/
+harness/.state/
+harness/work/
